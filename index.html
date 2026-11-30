@@ -986,7 +986,19 @@ body:has(#quick-fab) main{padding-bottom:84px}
 .rest-pill.gone{max-width:0;opacity:0;padding-left:0;padding-right:0;margin-right:-8px}
 @keyframes rpPulse{50%{transform:scale(1.06)}}
 @media (prefers-reduced-motion: reduce){.rest-pill{transition:none}.rest-pill.go{animation:none}}
-body:has(.rest-pills) main{padding-bottom:calc(var(--tabs-h, 66px) + 150px)}</style>
+body:has(.rest-pills) main{padding-bottom:calc(var(--tabs-h, 66px) + 150px)}
+.wu-rows{display:flex;flex-direction:column;gap:4px;margin:2px 0 6px}
+.wu-row{display:grid;grid-template-columns:26px 70px 56px 44px 36px;gap:8px;align-items:center;padding:3px 4px;border-radius:10px;background:var(--surface);border-left:3px solid var(--ink-3)}
+.wu-row input{width:100%;text-align:center;background:var(--raised);border:1.5px solid transparent;border-radius:9px;padding:7px 4px;font-size:calc(16 * var(--u));font-weight:600;font-variant-numeric:tabular-nums}
+.wu-row input:focus{border-color:var(--accent);outline:none}.wu-row.done input{color:var(--ink-2)}
+.wu-lbl{font-weight:800;color:var(--ink-3);text-align:center}
+.wu-tick{min-width:44px;min-height:40px;border-radius:10px;display:grid;place-items:center;background:var(--raised);color:var(--ink-3)}.wu-tick svg{width:18px;height:18px}.wu-tick.on{background:var(--good, #2fa36b);color:#fff}
+.wu-hist{margin:2px 0 4px}
+/* Nov 30 (Newt): superset timers all the same width; long exercise names wrap, so heights may differ */
+.rest-pill{width:min(168px, calc((100vw - 36px) / 2));max-width:none;transition:width .35s ease,opacity .35s ease,padding .35s ease,margin .35s ease}
+.rest-pill .rp-name{white-space:normal;overflow:visible;text-overflow:clip;max-width:none;line-height:1.2;overflow-wrap:anywhere}
+.rest-pill .rp-acts button{min-width:0;flex:1}
+.rest-pill.gone{width:0;max-width:none}</style>
 
 <div id="app"></div>
 
@@ -1640,7 +1652,7 @@ function cleanSession(k, s) {
   if (!isFinite(t) || t <= 0) return null;
   const o = { ...s, id: typeof s.id === 'string' && s.id ? s.id : String(k), startedAt: +s.startedAt || t };
   if (!isFinite(+o.endedAt)) o.endedAt = o.startedAt;
-  o.items = (Array.isArray(s.items) ? s.items : []).filter(it => it && typeof it.ex === 'string').map(it => ({ ...it, ex: exIdNow(it.ex),
+  o.items = (Array.isArray(s.items) ? s.items : []).filter(it => it && typeof it.ex === 'string').map(it => ({ ...it, ex: exIdNow(it.ex), ...(Array.isArray(it.wu) ? { wu: it.wu.filter(x => x && isFinite(+x.w) && +x.r >= 1).map(x => ({ w: +x.w, r: Math.round(+x.r) })) } : {}),
     sets: (Array.isArray(it.sets) ? it.sets : []).filter(x => x && typeof x === 'object' && isFinite(+x.w) && isFinite(+x.r)).map(x => { const o = { ...x, w: +x.w, r: Math.round(+x.r) }; if (o.dr) { o.dr = (Array.isArray(o.dr) ? o.dr : []).filter(d => d && isFinite(+d.w) && +d.r >= 1).map(d => ({ w: +d.w, r: Math.round(+d.r) })); if (!o.dr.length) delete o.dr; } return o; }) }));
   if (!Array.isArray(o.prs)) o.prs = [];
   return o;
@@ -2450,7 +2462,7 @@ function finishWorkout(opts = {}) {
     openSheet({ type: 'confirm', title: 'Finished a while ago?', body: 'The last set was logged at ' + when + '. Save the workout as ending then, so its time isn’t counted up to now?', ok: 'End at ' + when, onOk: () => { closeSheet(); finishWorkout({ endedAt: lastSet + 60000 }); }, alt: 'End now', onAlt: () => { closeSheet(); finishWorkout({ endedAt: Date.now() }); } });
     return;
   }
-  const items = a.items.map(it => ({ ex: it.ex, ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
+  const items = a.items.map(it => ({ ex: it.ex, ...((it.wu || []).some(wuDone) ? { wu: it.wu.filter(wuDone).map(x => ({ w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r || x.gr)) })).filter(x => x.r >= 1) } : {}), ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
     sets: it.sets.filter(isDone).map(x => { const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
   if (!items.length) { commit(st => { st.active = null; st.rest = null; }, 'active', 300); return; }
   const now = Date.now(); const ended = opts.endedAt && opts.endedAt > a.startedAt ? opts.endedAt : now;
@@ -3056,10 +3068,12 @@ function LiftSlot({ it, nextSS }) {
     <${ExNote} it=${it}/>
     <div class="sets">
       <div class="set-row th"><span>Set</span><span class="w-th"><button class="unit-tog" aria-label=${'Weight in ' + u + '. Switch to ' + (u === 'kg' ? 'lb' : 'kg')} onClick=${() => toggleUnit(it)}>${wLabel} ⇄</button><${SideTog} ex=${it.ex}/></span><span>Reps</span><span class="th-ln">${it.prev ? html`<span class="th-last">Last</span>` : null}<span>Note</span></span></div>
+      ${isMeasured(kind) ? null : html`<${WarmRows} it=${it}/>`}
       ${it.sets.map((x, j) => html`<${SetRow} key=${x.id || j} it=${it} s=${x} j=${j} kind=${kind}/>`)}
     </div>
     <div class="slot-foot">
       <button class="btn text" onClick=${() => { const l = it.sets[it.sets.length - 1]; it.sets.push({ id: uid('t'), w: '', r: '', n: '', gw: l ? (l.w || l.gw || '') : '', gr: l ? (l.r || l.gr || '') : '' }); touch(); }}>+ Set</button>
+      ${isMeasured(kind) ? null : html`<button class="btn text" id=${'wu-add-' + it.id} onClick=${() => { const ws = (it.wu || []).length ? [] : warmupSets(it); if (ws.length) addSuggestedWarmups(it); else addWarmup(it, '', ''); }}>+ Warm-up</button>`}
       ${pl ? html`<span class="plates">${pl}</span>` : null}
     </div></section>`;
 }
@@ -3763,7 +3777,7 @@ function ProfileScreen({ view }) {
     <div class="section-h" style="margin-top:12px"><h2>Help</h2></div>
     <div class="card stack" style="gap:8px"><button class="btn wide" id="profile-tour" onClick=${() => startTour('full')}>Take the full tour</button><button class="btn wide" onClick=${() => openSheet({ type: 'feedback' })}>Send feedback</button></div>
     <div class="section-h"><h2>About</h2></div>
-    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version a6e9c37</p></div>
+    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version d11ab4b</p></div>
     ${typeof TIP_URL !== 'undefined' && TIP_URL && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? html`<div class="card stack tip-card-support" id="tip-card"><div style="font-weight:700">Enjoying Ironwood?</div><p class="note">It’s free, with no ads or accounts. If it helps your training, you can buy me a coffee, once or monthly.</p><a class="btn primary wide" id="tip-link" href=${TIP_URL} target="_blank" rel="noopener">☕ Buy me a coffee</a></div>` : null}
   </div>`;
 }
@@ -4516,7 +4530,7 @@ function SessionSheet({ id }) {
           <input id=${'er-' + i + '-' + j} inputmode="numeric" aria-label="Reps" value=${x.r} onInput=${e => { x.r = e.target.value; }}/>
           <input id=${'eno-' + i + '-' + j} class="note" aria-label="Set note" placeholder="Note" value=${x.n || ''} onInput=${e => { x.n = e.target.value; }}/>
           <button class="icon-btn" aria-label="Remove set" onClick=${() => { it.sets.splice(j, 1); setEdit({ ...edit }); }}>${I.x}</button></div>`)
-        : html`<div class="set-tbl">${it.sets.map((x, j) => html`<span class="faint">${j + 1}</span><span>${isMeasured(kind) ? measLabel(x, kind, u) : kind === 'bodyweight' && !x.w ? x.r + ' reps' : fmt(x.w) + ' ' + u + ' × ' + x.r}${x.dr && x.dr.length ? html`<span class="drop-hist"> ↓ drop ${dropText(x, u)}</span>` : null}${x.n ? html`<span class="set-note"> · ${x.n}</span>` : null}</span><span class="faint">${kind === 'bodyweight' || kind === 'assisted' || isMeasured(kind) ? '' : '≈ ' + fmt(r05(epley(x.w, x.r)))}</span>${noE1(x.p).length ? html`<span class="pr-line tbl">${noE1(x.p).map((t, k) => html`<span key=${k}>PR · ${t}</span>`)}</span>` : null}`)}</div>`}
+        : html`${(it.wu || []).length ? html`<div class="small muted wu-hist">Warm-up ${wuText(it.wu, u)}</div>` : null}<div class="set-tbl">${it.sets.map((x, j) => html`<span class="faint">${j + 1}</span><span>${isMeasured(kind) ? measLabel(x, kind, u) : kind === 'bodyweight' && !x.w ? x.r + ' reps' : fmt(x.w) + ' ' + u + ' × ' + x.r}${x.dr && x.dr.length ? html`<span class="drop-hist"> ↓ drop ${dropText(x, u)}</span>` : null}${x.n ? html`<span class="set-note"> · ${x.n}</span>` : null}</span><span class="faint">${kind === 'bodyweight' || kind === 'assisted' || isMeasured(kind) ? '' : '≈ ' + fmt(r05(epley(x.w, x.r)))}</span>${noE1(x.p).length ? html`<span class="pr-line tbl">${noE1(x.p).map((t, k) => html`<span key=${k}>PR · ${t}</span>`)}</span>` : null}`)}</div>`}
       ${!edit ? noE1(s.prs).filter(p => p.ex === it.ex && p.group === (it.group || '') || (p.ex === it.ex && !p.group)).map((p, k) => html`<span key=${k} class="pr-badge" style="margin:6px 6px 0 0">${I.plate} ${p.label}</span>`) : null}
     </div>`; })}
     <div class="stack" style="margin-top:16px">
@@ -11154,6 +11168,33 @@ function RestPills() {
       <span class="rp-name">${exName(t.ex)}</span><b class="rp-t">${done ? 'Go' : clock(left)}</b>
       ${done ? null : html`<span class="rp-acts"><button aria-label=${'15 seconds less for ' + exName(t.ex)} onClick=${() => adj(t, -15)}>−15</button><button aria-label=${'15 seconds more for ' + exName(t.ex)} onClick=${() => adj(t, 15)}>+15</button><button aria-label=${'Skip ' + exName(t.ex) + ' rest'} onClick=${() => { S.restQ = S.restQ.filter(x => x !== t); S.rerender(); }}>${I.x}</button></span>`}</div>`; })}</div>`;
 }
+/* ============ Warm-up sets you log (Nov 30, Newt: "I need to be able to log things as a warmup set") ============
+   An exercise can have warm-up rows above its working sets, marked W. They are kept apart from the working sets
+   (it.wu in the workout, item.wu = [{ w, r }] in history), so they never count toward volume, sets per muscle, PRs,
+   next-weight targets or reps-left. Add one with + Warm-up, or tap Add these on the warm-up suggestion. A row is logged
+   with its tick (the faded numbers are used if the boxes are empty) or by typing its reps. */
+function addWarmup(it, w, r) {
+  it.wu = [...(it.wu || []), { id: uid('wu'), w: '', r: '', gw: w ? String(w) : '', gr: r ? String(r) : '', done: false }];
+  touch(); S.rerender();
+}
+function addSuggestedWarmups(it) {
+  const ws = typeof warmupSets === 'function' ? warmupSets(it) : [];
+  if (!ws.length) return addWarmup(it, '', '');
+  it.wu = [...(it.wu || []), ...ws.map(([w, r]) => ({ id: uid('wu'), w: '', r: '', gw: String(w), gr: String(r), done: false }))]; touch(); S.rerender();
+}
+const wuDone = x => !!x.done || Math.round(num(x.r)) >= 1;
+function WarmRows({ it }) {
+  const rows = it.wu || []; if (!rows.length) return null; const u = it.u || U();
+  const log = x => { if (!x.w && x.gw) x.w = x.gw; if (!x.r && x.gr) x.r = x.gr; x.done = Math.round(num(x.r)) >= 1; touch(); S.rerender(); };
+  return html`<div class="wu-rows" role="group" aria-label=${exName(it.ex) + ' warm-up sets'}>${rows.map((x, k) => html`<div key=${x.id} class=${'wu-row' + (wuDone(x) ? ' done' : '')}>
+    <span class="wu-lbl" aria-hidden="true">W</span>
+    <input id=${'wuw-' + x.id} type="text" inputmode="decimal" autocomplete="off" value=${x.w} placeholder=${x.gw || '–'} aria-label=${'Warm-up ' + (k + 1) + ' ' + u} onFocus=${selAll} onInput=${e => { x.w = e.target.value; touch(); }} onKeyDown=${enterBlur}/>
+    <input id=${'wur-' + x.id} type="text" inputmode="numeric" autocomplete="off" value=${x.r} placeholder=${x.gr || '–'} aria-label=${'Warm-up ' + (k + 1) + ' reps'} onFocus=${selAll} onInput=${e => { x.r = e.target.value; x.done = Math.round(num(x.r)) >= 1; touch(); }} onChange=${() => S.rerender()} onKeyDown=${enterBlur}/>
+    <button class=${'wu-tick' + (wuDone(x) ? ' on' : '')} id=${'wut-' + x.id} aria-pressed=${wuDone(x)} aria-label=${(wuDone(x) ? 'Warm-up ' + (k + 1) + ' logged. Undo' : 'Log warm-up ' + (k + 1))} onClick=${() => { if (wuDone(x)) { x.done = false; x.r = ''; touch(); S.rerender(); } else log(x); }}>${I.check}</button>
+    <button class="tip-x" aria-label=${'Remove warm-up ' + (k + 1)} onClick=${() => { it.wu = it.wu.filter(y => y !== x); touch(); S.rerender(); }}>${I.x}</button></div>`)}</div>`;
+}
+/* For history: "Warm-up 95 × 10, 135 × 5" */
+const wuText = (wu, u) => (wu || []).map(x => fmt(x.w) + ' × ' + x.r).join(', ') + (u ? ' ' + u : '');
 
 const exSideOn = ex => !!(S.meta.exSide || {})[ex];
 function toggleSide(ex) {
@@ -12588,6 +12629,14 @@ function BusyWeek() {
 
 /* ---- 4. Warm-up before the first big lift ---- */
 const warmOn = () => S.meta.settings.warmups !== false;
+/* The suggested warm-up sets for the first big lift: about 40%, 60% and 80% of the working weight for 10, 5 and 3 reps */
+function warmupSets(it) {
+  const u = it.u || U(); const w = num(it.sets[0] && (it.sets[0].gw || it.sets[0].w)); if (!(w > 0)) return [];
+  const step = exKind(it.ex) === 'barbell' ? (u === 'kg' ? 2.5 : 5) * 2 : (u === 'kg' ? 2.5 : 5);
+  const bar = exKind(it.ex) === 'barbell' ? +S.meta.settings.bar || (u === 'kg' ? 20 : 45) : 0;
+  const rnd = v => Math.max(bar, Math.round(v / step) * step);
+  return [[0.4, 10], [0.6, 5], [0.8, 3]].map(([p, r]) => [rnd(w * p), r]).filter(([v], k, a) => v < w && (k === 0 || v > a[k - 1][0]));
+}
 function warmupLine(it) {
   if (!warmOn() || !S.active || isMeasured(exKind(it.ex)) || exKind(it.ex) === 'bodyweight' || exKind(it.ex) === 'assisted') return '';
   const first = S.active.items.find(x => !isMeasured(exKind(x.ex)) && isMainLift(x.ex)); if (first !== it || it.sets.some(isDone)) return '';
@@ -12595,10 +12644,10 @@ function warmupLine(it) {
   const bar = exKind(it.ex) === 'barbell' ? +S.meta.settings.bar || (u === 'kg' ? 20 : 45) : 0;
   const rnd = v => Math.max(bar, Math.round(v / step) * step);
   if (!(w > 0)) return 'Warm up first: 2–3 lighter sets that build toward your first working weight (about 10, 5 and 3 reps).';
-  const ws = [[0.4, 10], [0.6, 5], [0.8, 3]].map(([p, r]) => [rnd(w * p), r]).filter(([v], k, a) => v < w && (k === 0 || v > a[k - 1][0]));
+  const ws = warmupSets(it);
   return ws.length ? 'Warm up first: ' + ws.map(([v, r]) => fmt(v) + ' × ' + r).join(', ') + ' ' + u + ', then your working sets.' : '';
 }
-function WarmupHint({ it }) { const t = warmupLine(it); return t ? html`<div class="hint" id=${'warm-' + it.id}><div style="flex:1;min-width:0">${t}<${Cite} k=${[]} sec="warmup" rule=${true}/></div></div>` : null; }
+function WarmupHint({ it }) { const t = warmupLine(it); if (!t || (it.wu || []).length) return null; return html`<div class="hint" id=${'warm-' + it.id}><div style="flex:1;min-width:0">${t}<${Cite} k=${[]} sec="warmup" rule=${true}/>${warmupSets(it).length ? html`<button class="btn text" id=${'warm-add-' + it.id} style="padding:0;min-height:36px;display:block" onClick=${() => addSuggestedWarmups(it)}>Add these as warm-up sets</button>` : null}</div></div>`; }
 
 /* ---- 5. Long-muscle-length exercises (nudged up in swaps) ---- */
 const LONG_EX = new Set(['Behind-the-Back Cable Lateral Raise', 'Cable Lateral Raise', 'Overhead Cable Tricep Extension', 'Dumbbell Overhead Tricep Extension', 'Incline Dumbbell Curl', 'Cable Fly',
@@ -12748,8 +12797,8 @@ const SCIENCE = [
   ['running', 'Running and lifting', 'The running plan warns you about hard runs on or right after leg day and suggests swaps like cycling. On days with both, it suggests lifting first.',
     'Train → Run: pick your run days and lift days.', 'The effect is small. The warning is as much about tired legs as about growth.',
     'Running and lifting together doesn’t hurt muscle growth or max strength overall. It may cost a little explosiveness, and running may hurt growth slightly more than cycling. Lifting first gives better leg strength with the same growth. The day-after-leg-day warning is Ironwood’s rule of thumb.', ['schumann', 'lundberg', 'concorder'], true],
-  ['warmup', 'Warm-up sets', 'Before your first big lift, Ironwood shows three warm-up sets: 10 reps at about 40% of your working weight, 5 at 60% and 3 at 80%. They aren’t logged.',
-    'Settings → More training settings → Show warm-up sets.', 'Nothing else in the app uses them.', 'A common coaching habit to practice the lift and get ready for heavy sets. The exact percentages are Ironwood’s choice, not from a study.', [], true],
+  ['warmup', 'Warm-up sets', 'Before your first big lift, Ironwood suggests three warm-up sets: 10 reps at about 40% of your working weight, 5 at 60% and 3 at 80%. Tap Add these, or + Warm-up on any exercise, to log them as W rows above your working sets. Warm-ups are saved and shown in history, but they never count toward volume, sets per muscle, records or your next targets.',
+    'Settings → More training settings → Show warm-up sets (the suggestion). + Warm-up works either way.', 'Logged warm-ups are kept apart from your working sets, so nothing else in the app counts them.', 'A common coaching habit to practice the lift and get ready for heavy sets. The exact percentages are Ironwood’s choice, not from a study.', [], true],
   ['photos', 'Progress photo reminders', 'Optional reminders to take progress photos: when a workout starts, on the workout summary, or on a day and time you pick. Before and after reminders can come every workout or once a week.',
     'Progress → Photos → Photo reminders.', 'Ironwood can only remind you while it’s open. Add to phone calendar saves a repeating alert for the rest of the time. Photos stay on your phone.',
     'Photos show changes the scale and tape miss. Taking them the same way each time is what makes them easy to compare. The reminder timing is Ironwood’s choice.', [], true],

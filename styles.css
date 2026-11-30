@@ -975,3 +975,8 @@ body:has(.rest-pills) main{padding-bottom:calc(var(--tabs-h, 66px) + 150px)}
 .wu-lbl{font-weight:800;color:var(--ink-3);text-align:center}
 .wu-tick{min-width:44px;min-height:40px;border-radius:10px;display:grid;place-items:center;background:var(--raised);color:var(--ink-3)}.wu-tick svg{width:18px;height:18px}.wu-tick.on{background:var(--good, #2fa36b);color:#fff}
 .wu-hist{margin:2px 0 4px}
+/* Nov 30 (Newt): superset timers all the same width; long exercise names wrap, so heights may differ */
+.rest-pill{width:min(168px, calc((100vw - 36px) / 2));max-width:none;transition:width .35s ease,opacity .35s ease,padding .35s ease,margin .35s ease}
+.rest-pill .rp-name{white-space:normal;overflow:visible;text-overflow:clip;max-width:none;line-height:1.2;overflow-wrap:anywhere}
+.rest-pill .rp-acts button{min-width:0;flex:1}
+.rest-pill.gone{width:0;max-width:none}

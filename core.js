@@ -398,7 +398,7 @@ function finishWorkout(opts = {}) {
     openSheet({ type: 'confirm', title: 'Finished a while ago?', body: 'The last set was logged at ' + when + '. Save the workout as ending then, so its time isn’t counted up to now?', ok: 'End at ' + when, onOk: () => { closeSheet(); finishWorkout({ endedAt: lastSet + 60000 }); }, alt: 'End now', onAlt: () => { closeSheet(); finishWorkout({ endedAt: Date.now() }); } });
     return;
   }
-  const items = a.items.map(it => ({ ex: it.ex, ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
+  const items = a.items.map(it => ({ ex: it.ex, ...((it.wu || []).some(wuDone) ? { wu: it.wu.filter(wuDone).map(x => ({ w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r || x.gr)) })).filter(x => x.r >= 1) } : {}), ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
     sets: it.sets.filter(isDone).map(x => { const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
   if (!items.length) { commit(st => { st.active = null; st.rest = null; }, 'active', 300); return; }
   const now = Date.now(); const ended = opts.endedAt && opts.endedAt > a.startedAt ? opts.endedAt : now;
@@ -590,10 +590,12 @@ function LiftSlot({ it, nextSS }) {
     <${ExNote} it=${it}/>
     <div class="sets">
       <div class="set-row th"><span>Set</span><span class="w-th"><button class="unit-tog" aria-label=${'Weight in ' + u + '. Switch to ' + (u === 'kg' ? 'lb' : 'kg')} onClick=${() => toggleUnit(it)}>${wLabel} ⇄</button><${SideTog} ex=${it.ex}/></span><span>Reps</span><span class="th-ln">${it.prev ? html`<span class="th-last">Last</span>` : null}<span>Note</span></span></div>
+      ${isMeasured(kind) ? null : html`<${WarmRows} it=${it}/>`}
       ${it.sets.map((x, j) => html`<${SetRow} key=${x.id || j} it=${it} s=${x} j=${j} kind=${kind}/>`)}
     </div>
     <div class="slot-foot">
       <button class="btn text" onClick=${() => { const l = it.sets[it.sets.length - 1]; it.sets.push({ id: uid('t'), w: '', r: '', n: '', gw: l ? (l.w || l.gw || '') : '', gr: l ? (l.r || l.gr || '') : '' }); touch(); }}>+ Set</button>
+      ${isMeasured(kind) ? null : html`<button class="btn text" id=${'wu-add-' + it.id} onClick=${() => { const ws = (it.wu || []).length ? [] : warmupSets(it); if (ws.length) addSuggestedWarmups(it); else addWarmup(it, '', ''); }}>+ Warm-up</button>`}
       ${pl ? html`<span class="plates">${pl}</span>` : null}
     </div></section>`;
 }
@@ -2050,7 +2052,7 @@ function SessionSheet({ id }) {
           <input id=${'er-' + i + '-' + j} inputmode="numeric" aria-label="Reps" value=${x.r} onInput=${e => { x.r = e.target.value; }}/>
           <input id=${'eno-' + i + '-' + j} class="note" aria-label="Set note" placeholder="Note" value=${x.n || ''} onInput=${e => { x.n = e.target.value; }}/>
           <button class="icon-btn" aria-label="Remove set" onClick=${() => { it.sets.splice(j, 1); setEdit({ ...edit }); }}>${I.x}</button></div>`)
-        : html`<div class="set-tbl">${it.sets.map((x, j) => html`<span class="faint">${j + 1}</span><span>${isMeasured(kind) ? measLabel(x, kind, u) : kind === 'bodyweight' && !x.w ? x.r + ' reps' : fmt(x.w) + ' ' + u + ' × ' + x.r}${x.dr && x.dr.length ? html`<span class="drop-hist"> ↓ drop ${dropText(x, u)}</span>` : null}${x.n ? html`<span class="set-note"> · ${x.n}</span>` : null}</span><span class="faint">${kind === 'bodyweight' || kind === 'assisted' || isMeasured(kind) ? '' : '≈ ' + fmt(r05(epley(x.w, x.r)))}</span>${noE1(x.p).length ? html`<span class="pr-line tbl">${noE1(x.p).map((t, k) => html`<span key=${k}>PR · ${t}</span>`)}</span>` : null}`)}</div>`}
+        : html`${(it.wu || []).length ? html`<div class="small muted wu-hist">Warm-up ${wuText(it.wu, u)}</div>` : null}<div class="set-tbl">${it.sets.map((x, j) => html`<span class="faint">${j + 1}</span><span>${isMeasured(kind) ? measLabel(x, kind, u) : kind === 'bodyweight' && !x.w ? x.r + ' reps' : fmt(x.w) + ' ' + u + ' × ' + x.r}${x.dr && x.dr.length ? html`<span class="drop-hist"> ↓ drop ${dropText(x, u)}</span>` : null}${x.n ? html`<span class="set-note"> · ${x.n}</span>` : null}</span><span class="faint">${kind === 'bodyweight' || kind === 'assisted' || isMeasured(kind) ? '' : '≈ ' + fmt(r05(epley(x.w, x.r)))}</span>${noE1(x.p).length ? html`<span class="pr-line tbl">${noE1(x.p).map((t, k) => html`<span key=${k}>PR · ${t}</span>`)}</span>` : null}`)}</div>`}
       ${!edit ? noE1(s.prs).filter(p => p.ex === it.ex && p.group === (it.group || '') || (p.ex === it.ex && !p.group)).map((p, k) => html`<span key=${k} class="pr-badge" style="margin:6px 6px 0 0">${I.plate} ${p.label}</span>`) : null}
     </div>`; })}
     <div class="stack" style="margin-top:16px">
@@ -2221,6 +2223,7 @@ function SheetHost({ sheet }) {
 /*@include intensity.js*/
 /*@include myplan.js*/
 /*@include restpills.js*/
+/*@include warmup.js*/
 
 const exSideOn = ex => !!(S.meta.exSide || {})[ex];
 function toggleSide(ex) {

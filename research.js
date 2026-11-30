@@ -84,6 +84,14 @@ function BusyWeek() {
 
 /* ---- 4. Warm-up before the first big lift ---- */
 const warmOn = () => S.meta.settings.warmups !== false;
+/* The suggested warm-up sets for the first big lift: about 40%, 60% and 80% of the working weight for 10, 5 and 3 reps */
+function warmupSets(it) {
+  const u = it.u || U(); const w = num(it.sets[0] && (it.sets[0].gw || it.sets[0].w)); if (!(w > 0)) return [];
+  const step = exKind(it.ex) === 'barbell' ? (u === 'kg' ? 2.5 : 5) * 2 : (u === 'kg' ? 2.5 : 5);
+  const bar = exKind(it.ex) === 'barbell' ? +S.meta.settings.bar || (u === 'kg' ? 20 : 45) : 0;
+  const rnd = v => Math.max(bar, Math.round(v / step) * step);
+  return [[0.4, 10], [0.6, 5], [0.8, 3]].map(([p, r]) => [rnd(w * p), r]).filter(([v], k, a) => v < w && (k === 0 || v > a[k - 1][0]));
+}
 function warmupLine(it) {
   if (!warmOn() || !S.active || isMeasured(exKind(it.ex)) || exKind(it.ex) === 'bodyweight' || exKind(it.ex) === 'assisted') return '';
   const first = S.active.items.find(x => !isMeasured(exKind(x.ex)) && isMainLift(x.ex)); if (first !== it || it.sets.some(isDone)) return '';
@@ -91,10 +99,10 @@ function warmupLine(it) {
   const bar = exKind(it.ex) === 'barbell' ? +S.meta.settings.bar || (u === 'kg' ? 20 : 45) : 0;
   const rnd = v => Math.max(bar, Math.round(v / step) * step);
   if (!(w > 0)) return 'Warm up first: 2–3 lighter sets that build toward your first working weight (about 10, 5 and 3 reps).';
-  const ws = [[0.4, 10], [0.6, 5], [0.8, 3]].map(([p, r]) => [rnd(w * p), r]).filter(([v], k, a) => v < w && (k === 0 || v > a[k - 1][0]));
+  const ws = warmupSets(it);
   return ws.length ? 'Warm up first: ' + ws.map(([v, r]) => fmt(v) + ' × ' + r).join(', ') + ' ' + u + ', then your working sets.' : '';
 }
-function WarmupHint({ it }) { const t = warmupLine(it); return t ? html`<div class="hint" id=${'warm-' + it.id}><div style="flex:1;min-width:0">${t}<${Cite} k=${[]} sec="warmup" rule=${true}/></div></div>` : null; }
+function WarmupHint({ it }) { const t = warmupLine(it); if (!t || (it.wu || []).length) return null; return html`<div class="hint" id=${'warm-' + it.id}><div style="flex:1;min-width:0">${t}<${Cite} k=${[]} sec="warmup" rule=${true}/>${warmupSets(it).length ? html`<button class="btn text" id=${'warm-add-' + it.id} style="padding:0;min-height:36px;display:block" onClick=${() => addSuggestedWarmups(it)}>Add these as warm-up sets</button>` : null}</div></div>`; }
 
 /* ---- 5. Long-muscle-length exercises (nudged up in swaps) ---- */
 const LONG_EX = new Set(['Behind-the-Back Cable Lateral Raise', 'Cable Lateral Raise', 'Overhead Cable Tricep Extension', 'Dumbbell Overhead Tricep Extension', 'Incline Dumbbell Curl', 'Cable Fly',

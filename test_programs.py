@@ -170,6 +170,15 @@ async def main():
         check('superset: the other exercise gets its own timer beside it, soonest first', [x[0] for x in ss[1][1]] == ['Tricep Pushdowns', 'Incline Reverse-Grip Squeeze Press'] and ss[1][1][0][1] == 75, ss)
         check('logging the same exercise again restarts only its timer', len(ss[2][1]) == 2 and [x for x in ss[2][1] if x[0].startswith('Incline')][0][2] >= 119, ss)
         check('"full round" mode: no timer between the two exercises', ss[3] == [None, []], ss)
+        # Dec 1 (Newt): swapping an exercise keeps its running timer and renames it
+        sw = await ev("""(() => { S.active = null; S.restQ = []; startWorkout(getRoutine('bi-sapwood'), getRoutine('bi-sapwood').days[0]); UI.setTab('train');
+          const a = S.active, sq = a.items[1], fly = a.items[2]; const done = (it, j) => { it.sets[j].r = '10'; it.sets[j].w = '30'; completeSet(it, it.sets[j]); };
+          done(sq, 0); done(fly, 0); fly.ex = 'b-leg-extension'; S.rerender(); const n1 = S.restQ.length;
+          done(fly, 1); return [n1, S.restQ.length, S.restQ.map(t => rqName(t))]; })()""")
+        await pg.wait_for_timeout(300)
+        names = await ev("[...document.querySelectorAll('.rest-pill .rp-name')].map(x => x.textContent)")
+        check('swapping an exercise keeps its timer, renamed to the new exercise', sw[0] == 2 and sw[1] == 2 and 'Leg Extension' in sw[2] and 'Leg Extension' in names, [sw, names])
+        await ev("S.active = null; S.rest = null; S.restQ = []; S.rerender()")
         # ---- Accessibility: automated check on the new screens ----
         axe = os.path.join('node_modules', 'axe-core', 'axe.min.js')
         if os.path.exists(axe):

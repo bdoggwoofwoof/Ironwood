@@ -44,7 +44,7 @@ function recentOcc(exId, group, occ, n, u) {
   for (let i = list.length - 1; i >= 0 && out.length < n; i--) {
     const its = list[i].items.filter(it => it.ex === exId && (it.group || '') === (group || ''));
     if (!its.length) continue; const it = its[Math.min(occ || 0, its.length - 1)];
-    const sets = it.sets.filter(x => +x.r > 0).map(x => Object.assign({ w: r1(conv(+x.w || 0, it.u || U(), u)), r: +x.r }, x.ri != null ? { ri: +x.ri } : {}));
+    const sets = it.sets.filter(x => +x.r > 0).map(x => Object.assign({ w: r1(conv(+x.w || 0, it.u || U(), u)), r: +x.r }, x.ri != null ? { ri: +x.ri } : {}, (x.dr || []).length ? { dr: 1 } : {}));
     if (sets.length) out.push({ t: list[i].startedAt, sets, top: Math.max(...sets.map(x => x.w)) });
   }
   return out;
@@ -64,7 +64,8 @@ function progPlan(it, kind, u, occ) {
   const w = v => fmt(v) + ' ' + u;
   if (kind === 'assisted') return full(e1) ? { mode: 'bump', delta: -jump, msg: 'Less assist today. You hit every rep last time.' } : { mode: 'hold' };
   /* Nov 22: reps left on the last set (adjusted by your calibration) */
-  const spare = e => { const l = e.sets[e.sets.length - 1]; return l && l.ri != null && typeof adjRir === 'function' ? adjRir(l.ri) : null; };
+  /* Dec 1: on a drop set the answer is about the last drop; the main weight went to failure (that is why you dropped) */
+  const spare = e => { const l = e.sets[e.sets.length - 1]; return l && l.dr ? 0 : l && l.ri != null && typeof adjRir === 'function' ? adjRir(l.ri) : null; };
   if (full(e1) && spare(e1) >= 3) return { mode: 'bump', delta: 2 * jump, src: ['robinson', 'halperin'], rule: true, msg: '+' + w(2 * jump) + ' today. You hit every rep with 3 or more to spare last time.' };
   if (full(e1)) return { mode: 'bump', delta: jump, msg: '+' + w(jump) + ' today. You hit every rep last time.' };
   if (spare(e1) >= 3 && !miss(e1)) return { mode: 'push', src: ['robinson'], rule: true, msg: 'Same weight, but push closer: you had about ' + spare(e1) + ' reps to spare last time. Aim for ' + top + ' reps.' };
@@ -95,7 +96,8 @@ function refillLift(it, occ) {
      A new weight: the reps your last sets predict at it (Epley one-rep max, w × (1 + reps / 30), with reps left
      added on the last set). A weight clearly outside the range (every set 2+ under the bottom, or 3+ over the top)
      is moved after one workout to land near the low-middle of the range. */
-  const lastRi = it.prev && prev && prev.sets.length && prev.sets[prev.sets.length - 1].ri != null && typeof adjRir === 'function' ? adjRir(prev.sets[prev.sets.length - 1].ri) : 0;
+  const lastSet = prev && prev.sets.length ? prev.sets[prev.sets.length - 1] : null;
+  const lastRi = it.prev && lastSet && !(lastSet.dr || []).length && lastSet.ri != null && typeof adjRir === 'function' ? adjRir(lastSet.ri) : 0;   /* a drop set's main weight counts as taken to failure */
   const e1 = (p, j) => (+p.w || 0) * (1 + ((+p.r || 0) + (it.prev && j === it.prev.length - 1 ? lastRi : 0)) / 30);
   const repsAt = (est, wv) => wv > 0 ? Math.floor(30 * (est / wv - 1) + 1e-9) : 0;
   let fitW = 0;
@@ -114,9 +116,20 @@ function refillLift(it, occ) {
     }
   }
   if (!it.prog && it.prev && top && P.mode === 'hold' && it.prev.some(p => (+p.r || 0) < top)) it.prog = { mode: 'beat', msg: 'Beat last time: one more rep per set, same weight, up to ' + top + '.', src: null, rule: false };
+  /* Dec 1 (Newt): rep targets read as one plan for the exercise, never higher on a later set than an earlier one.
+     A new weight: set 1 aims at the reps your best set last time predicts at it; each later set allows for the reps you
+     lost from set to set last time (your first set against your last, in reps at today's weight, at most 2 a set; 1 a set
+     when there's only one set to go on). Holding a weight: one more rep than that set last time, then smoothed so a set
+     never asks for more than the one before it (and never less than you did on it). All within the rep range. */
+  const newW = !!(fitW || P.mode === 'bump' || P.mode === 'step' || P.mode === 'deload');
+  const pv = it.prev || []; const bestE1 = pv.length ? Math.max(...pv.map((p, j) => e1(p, j))) : 0;
+  const lossPer = wv => { if (pv.length < 2) return 1; const d = repsAt(e1(pv[0], 0), wv) - repsAt(e1(pv[pv.length - 1], pv.length - 1), wv);
+    return Math.max(0, Math.min(2, Math.round(d / (pv.length - 1)))); };
+  const clampR = v => Math.min(top, Math.max(low || 1, v));
+  let prevT = Infinity;
   it.sets.forEach((x, j) => {
     if (!x.id) x.id = uid('t');
-    if (isDone(x)) return;
+    if (isDone(x)) { prevT = Math.round(num(x.r)) || prevT; return; }
     const p = it.prev ? (it.prev[j] || it.prev[it.prev.length - 1]) : null;
     if (!p) { x.gw = ''; x.gr = low ? String(low) : ''; return; }
     let wv = +p.w || 0;
@@ -127,11 +140,15 @@ function refillLift(it, occ) {
       if (P.mode === 'step') wv = roundToInc(wv, fine);
     }
     x.gw = wv ? String(r1(wv)) : '';
-    const pr = +p.r || 0; const jj = it.prev.indexOf(p);
-    const pred = Math.max(1, repsAt(e1(p, jj), wv));
-    x.gr = String(!top ? pr : P.mode === 'reps' ? pr + 1 : P.mode === 'push' ? top
-      : (fitW || P.mode === 'bump' || P.mode === 'step' || P.mode === 'deload') ? Math.min(top, Math.max(low || 1, pred))
-      : Math.min(top, Math.max(low, pr + 1)));
+    const pr = +p.r || 0;
+    let g;
+    if (!top) g = pr;
+    else if (P.mode === 'reps') g = pr + 1;
+    else if (P.mode === 'push') g = top;
+    else if (newW) g = clampR(Math.max(1, repsAt(bestE1, wv)) - lossPer(wv) * j);
+    else g = clampR(pr + 1);
+    if (top && P.mode !== 'push' && P.mode !== 'reps') { g = Math.min(g, prevT); if (!newW) g = Math.max(g, Math.min(pr, top)); g = Math.max(g, Math.min(low || 1, prevT)); }
+    x.gr = String(g); prevT = g;
   });
   if (it.mach && typeof applyMachine === 'function') applyMachine(it, it.mach, true);
 }

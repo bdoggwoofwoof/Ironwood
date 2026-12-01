@@ -41,8 +41,9 @@ function RirRow({ it, s, j }) {
     return html`<p class="small muted" id=${'rir-cal-res-' + it.id} style="margin:4px 0 8px">You guessed ${s.g} left at ${top} reps and had ${actual}. ${diff >= 2 ? 'Most lifters guess low like this, so your sets can go a little closer to failure.' : diff <= -2 ? 'You guessed high, so you’re already pushing hard; keep your estimates honest.' : 'Spot on.'} Ironwood uses this to read your reps-left answers.<${Cite} k=${['halperin']} sec="effort"/></p>`;
   }
   if (!done) return null;
-  return html`<div class="rir-row" id=${'rir-' + it.id} style="margin:2px 0 8px"><span class="small muted">Reps left on this set?</span>
-    <div class="plan-chips" role="group" aria-label=${'Reps left on the last set of ' + exName(it.ex)} style="margin-top:4px">${RIR_OPTS.map(([v, l]) => html`<button key=${v} class=${'chip' + (s.rir === v ? ' on' : '')} aria-pressed=${s.rir === v} onClick=${() => pick('rir', v)}>${l}</button>`)}</div></div>`;
+  const dropQ = (s.drops || []).length > 0;   /* Dec 1: on a drop set the question is about the last drop */
+  return html`<div class="rir-row" id=${'rir-' + it.id} style="margin:2px 0 8px"><span class="small muted">${dropQ ? 'Reps left on the last drop?' : 'Reps left on this set?'}</span>
+    <div class="plan-chips" role="group" aria-label=${(dropQ ? 'Reps left on the last drop of ' : 'Reps left on the last set of ') + exName(it.ex)} style="margin-top:4px">${RIR_OPTS.map(([v, l]) => html`<button key=${v} class=${'chip' + (s.rir === v ? ' on' : '')} aria-pressed=${s.rir === v} onClick=${() => pick('rir', v)}>${l}</button>`)}</div></div>`;
 }
 /* Saved with the set: ri = reps left, g = calibration guess, gt = the rep count it was made at */
 function rirSaveFields(it, x, o) { if (x.rir != null) o.ri = x.rir; if (x.g != null && it.target && it.target.calib && repTop(it.target.reps)) { o.g = x.g; o.gt = repTop(it.target.reps); } return o; }

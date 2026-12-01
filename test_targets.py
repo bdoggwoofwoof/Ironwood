@@ -29,6 +29,31 @@ async def main():
         check('too light (20, 19, 18 on 10–12): heavier after one workout, at most 25%', r['prog'] == 'bump' and 100 < float(r['gw'][0]) <= 125 and 'Heavier today' in r['msg'], r)
         r = await plan('b-lateral-raises', 20, [8, 8, 8], '12-15')
         check('a big cut is capped: 20 lb with 5 lb steps holds', r['gw'][0] == '20', r)
+        # Dec 1 (Newt): targets read as one plan, never higher on a later set (Seated Cable Row: 110 × 8, 100 × 8, 100 × 8 on 10–12)
+        async def plan2(ex, sets, target, n=3, drops=False):
+            return await ev(f"""(() => {{ commit(st => {{ st.sessions = {{}}; st.active = null; const t = Date.now() - 3 * 864e5;
+              st.sessions.h = {{ id: 'h', name: 'W', startedAt: t, endedAt: t + 3e6, items: [{{ id: 'i', ex: '{ex}', sets: {sets} }}] }}; }}, 'sessions');
+              startWorkout(null, null); S.active.items.push(makeSlot({{ ex: '{ex}', sets: {n}, reps: '{target}' }})); touch();
+              const it = S.active.items[0]; const o = {{ gw: it.sets.map(s => s.gw), gr: it.sets.map(s => +s.gr), prog: it.prog && it.prog.mode, msg: it.prog && it.prog.msg }}; commit(st => {{ st.active = null; }}, 'active'); return o; }})()""")
+        mono = lambda g: all(g[i] >= g[i + 1] for i in range(len(g) - 1))
+        r = await plan2('b-seated-cable-row', "[{ w: 110, r: 8 }, { w: 100, r: 8 }, { w: 100, r: 8 }]", '10-12')
+        check('lighter weight: no dip, each set at or below the one before (no reps-left answer)', r['gw'] == ['100'] * 3 and mono(r['gr']) and r['gr'][0] == 11 and min(r['gr']) >= 10, r)
+        r = await plan2('b-seated-cable-row', "[{ w: 110, r: 8 }, { w: 100, r: 8 }, { w: 100, r: 8, ri: 3 }]", '10-12')
+        check('...with 3 left on the last set, the sets hold steady', r['gr'] == [11, 11, 11], r)
+        r = await plan2('b-bench-press', "[{ w: 135, r: 10 }, { w: 135, r: 8 }, { w: 135, r: 9 }]", '6-10')
+        check('holding a weight: one more rep per set, smoothed so no set asks more than the one before', r['gr'] == [10, 9, 9] and r['prog'] == 'beat', r)
+        r = await plan2('b-leg-extension', "[{ w: 100, r: 16 }, { w: 100, r: 14 }, { w: 100, r: 12 }]", '8-12')
+        check('heavier weight: later sets allow for the reps you lost per set last time', mono(r['gr']) and r['gr'][0] > r['gr'][2], r)
+        # Drop sets: reps left is about the last drop; the main weight counts as taken to failure
+        r = await plan2('b-cable-curl', "[{ w: 30, r: 12 }, { w: 30, r: 12 }, { w: 30, r: 8, ri: 4, dr: [{ w: 25, r: 4 }] }]", '8-12')
+        r0 = await plan2('b-cable-curl', "[{ w: 30, r: 12 }, { w: 30, r: 12 }, { w: 30, r: 8, ri: 4 }]", '8-12')
+        check('a drop set\u2019s reps-left answer doesn\u2019t say the main weight was easy', r['prog'] != 'push' and r0['prog'] == 'push', [r, r0])
+        await ev("""(() => { commit(st => { st.sessions = {}; st.active = null; }, 'sessions'); startWorkout(null, null); const it = makeSlot({ ex: 'b-cable-curl', sets: 1, reps: '8-12' }); S.active.items.push(it);
+          const s = it.sets[0]; s.w = '30'; s.r = '8'; s.c = Date.now(); s.drops = [{ id: 'd1', w: '25', r: '4' }]; touch(); UI.setTab('train'); S.rerender(); })()""")
+        await pg.wait_for_timeout(300)
+        t = await ev("(document.querySelector('.rir-row') || {}).textContent || ''")
+        check('on a drop set the question reads Reps left on the last drop?', 'Reps left on the last drop?' in t, t[:60])
+        await ev("commit(st => { st.active = null; }, 'active')")
         check('no page errors', not errs, errs[:2])
         await b.close()
 asyncio.run(main()); srv.kill()

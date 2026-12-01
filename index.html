@@ -3777,7 +3777,7 @@ function ProfileScreen({ view }) {
     <div class="section-h" style="margin-top:12px"><h2>Help</h2></div>
     <div class="card stack" style="gap:8px"><button class="btn wide" id="profile-tour" onClick=${() => startTour('full')}>Take the full tour</button><button class="btn wide" onClick=${() => openSheet({ type: 'feedback' })}>Send feedback</button></div>
     <div class="section-h"><h2>About</h2></div>
-    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version f1cbdc7</p></div>
+    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version e7726e5</p></div>
     ${typeof TIP_URL !== 'undefined' && TIP_URL && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? html`<div class="card stack tip-card-support" id="tip-card"><div style="font-weight:700">Enjoying Ironwood?</div><p class="note">It’s free, with no ads or accounts. If it helps your training, you can buy me a coffee, once or monthly.</p><a class="btn primary wide" id="tip-link" href=${TIP_URL} target="_blank" rel="noopener">☕ Buy me a coffee</a></div>` : null}
   </div>`;
 }
@@ -7487,7 +7487,7 @@ function recentOcc(exId, group, occ, n, u) {
   for (let i = list.length - 1; i >= 0 && out.length < n; i--) {
     const its = list[i].items.filter(it => it.ex === exId && (it.group || '') === (group || ''));
     if (!its.length) continue; const it = its[Math.min(occ || 0, its.length - 1)];
-    const sets = it.sets.filter(x => +x.r > 0).map(x => Object.assign({ w: r1(conv(+x.w || 0, it.u || U(), u)), r: +x.r }, x.ri != null ? { ri: +x.ri } : {}));
+    const sets = it.sets.filter(x => +x.r > 0).map(x => Object.assign({ w: r1(conv(+x.w || 0, it.u || U(), u)), r: +x.r }, x.ri != null ? { ri: +x.ri } : {}, (x.dr || []).length ? { dr: 1 } : {}));
     if (sets.length) out.push({ t: list[i].startedAt, sets, top: Math.max(...sets.map(x => x.w)) });
   }
   return out;
@@ -7507,7 +7507,8 @@ function progPlan(it, kind, u, occ) {
   const w = v => fmt(v) + ' ' + u;
   if (kind === 'assisted') return full(e1) ? { mode: 'bump', delta: -jump, msg: 'Less assist today. You hit every rep last time.' } : { mode: 'hold' };
   /* Nov 22: reps left on the last set (adjusted by your calibration) */
-  const spare = e => { const l = e.sets[e.sets.length - 1]; return l && l.ri != null && typeof adjRir === 'function' ? adjRir(l.ri) : null; };
+  /* Dec 1: on a drop set the answer is about the last drop; the main weight went to failure (that is why you dropped) */
+  const spare = e => { const l = e.sets[e.sets.length - 1]; return l && l.dr ? 0 : l && l.ri != null && typeof adjRir === 'function' ? adjRir(l.ri) : null; };
   if (full(e1) && spare(e1) >= 3) return { mode: 'bump', delta: 2 * jump, src: ['robinson', 'halperin'], rule: true, msg: '+' + w(2 * jump) + ' today. You hit every rep with 3 or more to spare last time.' };
   if (full(e1)) return { mode: 'bump', delta: jump, msg: '+' + w(jump) + ' today. You hit every rep last time.' };
   if (spare(e1) >= 3 && !miss(e1)) return { mode: 'push', src: ['robinson'], rule: true, msg: 'Same weight, but push closer: you had about ' + spare(e1) + ' reps to spare last time. Aim for ' + top + ' reps.' };
@@ -7538,7 +7539,8 @@ function refillLift(it, occ) {
      A new weight: the reps your last sets predict at it (Epley one-rep max, w × (1 + reps / 30), with reps left
      added on the last set). A weight clearly outside the range (every set 2+ under the bottom, or 3+ over the top)
      is moved after one workout to land near the low-middle of the range. */
-  const lastRi = it.prev && prev && prev.sets.length && prev.sets[prev.sets.length - 1].ri != null && typeof adjRir === 'function' ? adjRir(prev.sets[prev.sets.length - 1].ri) : 0;
+  const lastSet = prev && prev.sets.length ? prev.sets[prev.sets.length - 1] : null;
+  const lastRi = it.prev && lastSet && !(lastSet.dr || []).length && lastSet.ri != null && typeof adjRir === 'function' ? adjRir(lastSet.ri) : 0;   /* a drop set's main weight counts as taken to failure */
   const e1 = (p, j) => (+p.w || 0) * (1 + ((+p.r || 0) + (it.prev && j === it.prev.length - 1 ? lastRi : 0)) / 30);
   const repsAt = (est, wv) => wv > 0 ? Math.floor(30 * (est / wv - 1) + 1e-9) : 0;
   let fitW = 0;
@@ -7557,9 +7559,20 @@ function refillLift(it, occ) {
     }
   }
   if (!it.prog && it.prev && top && P.mode === 'hold' && it.prev.some(p => (+p.r || 0) < top)) it.prog = { mode: 'beat', msg: 'Beat last time: one more rep per set, same weight, up to ' + top + '.', src: null, rule: false };
+  /* Dec 1 (Newt): rep targets read as one plan for the exercise, never higher on a later set than an earlier one.
+     A new weight: set 1 aims at the reps your best set last time predicts at it; each later set allows for the reps you
+     lost from set to set last time (your first set against your last, in reps at today's weight, at most 2 a set; 1 a set
+     when there's only one set to go on). Holding a weight: one more rep than that set last time, then smoothed so a set
+     never asks for more than the one before it (and never less than you did on it). All within the rep range. */
+  const newW = !!(fitW || P.mode === 'bump' || P.mode === 'step' || P.mode === 'deload');
+  const pv = it.prev || []; const bestE1 = pv.length ? Math.max(...pv.map((p, j) => e1(p, j))) : 0;
+  const lossPer = wv => { if (pv.length < 2) return 1; const d = repsAt(e1(pv[0], 0), wv) - repsAt(e1(pv[pv.length - 1], pv.length - 1), wv);
+    return Math.max(0, Math.min(2, Math.round(d / (pv.length - 1)))); };
+  const clampR = v => Math.min(top, Math.max(low || 1, v));
+  let prevT = Infinity;
   it.sets.forEach((x, j) => {
     if (!x.id) x.id = uid('t');
-    if (isDone(x)) return;
+    if (isDone(x)) { prevT = Math.round(num(x.r)) || prevT; return; }
     const p = it.prev ? (it.prev[j] || it.prev[it.prev.length - 1]) : null;
     if (!p) { x.gw = ''; x.gr = low ? String(low) : ''; return; }
     let wv = +p.w || 0;
@@ -7570,11 +7583,15 @@ function refillLift(it, occ) {
       if (P.mode === 'step') wv = roundToInc(wv, fine);
     }
     x.gw = wv ? String(r1(wv)) : '';
-    const pr = +p.r || 0; const jj = it.prev.indexOf(p);
-    const pred = Math.max(1, repsAt(e1(p, jj), wv));
-    x.gr = String(!top ? pr : P.mode === 'reps' ? pr + 1 : P.mode === 'push' ? top
-      : (fitW || P.mode === 'bump' || P.mode === 'step' || P.mode === 'deload') ? Math.min(top, Math.max(low || 1, pred))
-      : Math.min(top, Math.max(low, pr + 1)));
+    const pr = +p.r || 0;
+    let g;
+    if (!top) g = pr;
+    else if (P.mode === 'reps') g = pr + 1;
+    else if (P.mode === 'push') g = top;
+    else if (newW) g = clampR(Math.max(1, repsAt(bestE1, wv)) - lossPer(wv) * j);
+    else g = clampR(pr + 1);
+    if (top && P.mode !== 'push' && P.mode !== 'reps') { g = Math.min(g, prevT); if (!newW) g = Math.max(g, Math.min(pr, top)); g = Math.max(g, Math.min(low || 1, prevT)); }
+    x.gr = String(g); prevT = g;
   });
   if (it.mach && typeof applyMachine === 'function') applyMachine(it, it.mach, true);
 }
@@ -12589,8 +12606,9 @@ function RirRow({ it, s, j }) {
     return html`<p class="small muted" id=${'rir-cal-res-' + it.id} style="margin:4px 0 8px">You guessed ${s.g} left at ${top} reps and had ${actual}. ${diff >= 2 ? 'Most lifters guess low like this, so your sets can go a little closer to failure.' : diff <= -2 ? 'You guessed high, so you’re already pushing hard; keep your estimates honest.' : 'Spot on.'} Ironwood uses this to read your reps-left answers.<${Cite} k=${['halperin']} sec="effort"/></p>`;
   }
   if (!done) return null;
-  return html`<div class="rir-row" id=${'rir-' + it.id} style="margin:2px 0 8px"><span class="small muted">Reps left on this set?</span>
-    <div class="plan-chips" role="group" aria-label=${'Reps left on the last set of ' + exName(it.ex)} style="margin-top:4px">${RIR_OPTS.map(([v, l]) => html`<button key=${v} class=${'chip' + (s.rir === v ? ' on' : '')} aria-pressed=${s.rir === v} onClick=${() => pick('rir', v)}>${l}</button>`)}</div></div>`;
+  const dropQ = (s.drops || []).length > 0;   /* Dec 1: on a drop set the question is about the last drop */
+  return html`<div class="rir-row" id=${'rir-' + it.id} style="margin:2px 0 8px"><span class="small muted">${dropQ ? 'Reps left on the last drop?' : 'Reps left on this set?'}</span>
+    <div class="plan-chips" role="group" aria-label=${(dropQ ? 'Reps left on the last drop of ' : 'Reps left on the last set of ') + exName(it.ex)} style="margin-top:4px">${RIR_OPTS.map(([v, l]) => html`<button key=${v} class=${'chip' + (s.rir === v ? ' on' : '')} aria-pressed=${s.rir === v} onClick=${() => pick('rir', v)}>${l}</button>`)}</div></div>`;
 }
 /* Saved with the set: ri = reps left, g = calibration guess, gt = the rep count it was made at */
 function rirSaveFields(it, x, o) { if (x.rir != null) o.ri = x.rir; if (x.g != null && it.target && it.target.calib && repTop(it.target.reps)) { o.g = x.g; o.gt = repTop(it.target.reps); } return o; }
@@ -12779,10 +12797,10 @@ const SCIENCE = [
   ['volume', 'Sets per muscle', 'Ironwood counts how many hard sets each muscle gets a week. A plan page shows the count. Progress → Numbers compares what you logged with your plan and points out a muscle that got less than 70% of it. If a muscle gets its sets but its lifts haven’t gone up in 4 weeks, it offers 2 more sets a week. Nothing changes unless you tap it. A lift that only helps a muscle counts as half a set: a bench press is half a triceps set. If one workout gives a muscle more than about 11 sets, the plan page says so.',
     'Nothing to set. It follows your plan and what you log.', 'Which muscles each lift works is Ironwood’s own estimate. The 70%, 4-week and 2-set numbers are rules of thumb.',
     'More hard sets a week means more growth, but each extra set adds a little less. About 10 or more a week per muscle is a good target. In one workout, sets past about 11 for the same muscle stop clearly helping, so it’s better to spread a muscle over 2 or 3 days.', ['pelland', 'persession']],
-  ['effort', 'Reps and effort', 'Most days start with 1 or 2 big lifts at 6–10 reps. Everything else is 10–15. After an exercise’s last set, tap how many more reps you could have done (0 to 4+). Every 4 weeks, one machine or cable lift asks you to guess, then go until you can’t do another rep. The difference shows how far off your guesses run, and Ironwood corrects for it.',
+  ['effort', 'Reps and effort', 'Most days start with 1 or 2 big lifts at 6–10 reps. Everything else is 10–15. After an exercise’s last set, tap how many more reps you could have done (0 to 4+). On a drop set it asks about the last drop, and the main weight counts as taken to failure. Every 4 weeks, one machine or cable lift asks you to guess, then go until you can’t do another rep. The difference shows how far off your guesses run, and Ironwood corrects for it.',
     'Settings → More training settings → Ask reps left. It’s on by default.', 'It asks only after the last set, so logging stays quick. The correction uses your last 5 checks.',
     'Sets grow muscle at almost any rep count as long as they end close to failure. The closer to failure, the more growth. Most people guess they have about 1 rep fewer left than they really do, which is why Ironwood checks.', ['loading', 'robinson', 'halperin']],
-  ['progress', 'Next weight', 'Each set shows a target to beat, not a copy of last time. Each lift has a rep range, like 8–12. Same weight as last time: aim for one more rep per set, up to the top of the range. When every set reaches the top, Ironwood adds weight (one jump, or two for big leg lifts; a bigger jump if you had 3 or more reps to spare). At a new weight, the target reps come from what your last sets predict you can do at it. If last time\u2019s weight was clearly wrong for the range (every set 2 or more reps under the bottom, or 3 or more over the top), it moves the weight after one workout to land inside the range. If you fall short of the range three workouts in a row, it drops about 10%. “Last” still shows exactly what you did.',
+  ['progress', 'Next weight', 'Each set shows a target to beat, not a copy of last time. Each lift has a rep range, like 8–12. Same weight as last time: aim for one more rep per set, up to the top of the range. When every set reaches the top, Ironwood adds weight (one jump, or two for big leg lifts; a bigger jump if you had 3 or more reps to spare). At a new weight, set 1 aims at what your best set last time predicts at it, and each later set allows for the reps you lost from set to set last time (at most 2 a set). Targets never ask more on a later set than an earlier one. If last time\u2019s weight was clearly wrong for the range (every set 2 or more reps under the bottom, or 3 or more over the top), it moves the weight after one workout to land inside the range. If you fall short of the range three workouts in a row, it drops about 10%. “Last” still shows exactly what you did.',
     'Settings → More training settings: how big each jump is, smaller jumps after you miss your reps, and the 10% drop. You can also change them for one exercise from its ⋯ menu.', 'The jump sizes, “3 to spare”, the 10% drop and the one-workout fix (at most 20% lighter or 25% heavier) are Ironwood’s rules of thumb. The rep prediction uses a standard one-rep-max formula (weight × (1 + reps ÷ 30), counting reps left on the last set); it’s an estimate and less accurate past about 12 reps.',
     'Small, steady targets keep each set hard, and hard sets build muscle. Adding weight once a range gets easy keeps it that way. There are no planned easy weeks; Ironwood only drops the weight when you stall.', ['robinson', 'halperin'], true],
   ['rest', 'Rest timer and supersets', 'Big lifts rest 2–3 minutes. Smaller lifts rest 60–90 seconds. Each plan sets these. In a superset, each exercise gets its own timer when you log its set, shown with its name in the bottom-left corner. The one ending first is on the left. When it ends, it beeps, shows Go, then fades, and the next one slides over.',

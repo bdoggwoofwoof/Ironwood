@@ -82,13 +82,20 @@ function progPlan(it, kind, u, occ) {
 }
 /* Prefill for a lifting slot: weights from last time with the plan applied, reps aimed at the target */
 function refillLift(it, occ) {
-  const prev = lastEntryOcc(it.ex, it.group || '', occ);
+  let prev = lastEntryOcc(it.ex, it.group || '', occ);
+  /* Dec 5 (Newt): on a named machine, targets start from last time on that machine. No history on it but some on another
+     machine: a first time on this one (weights blank). No machine history at all (older workouts): any last time. */
+  const mp = it.mach && typeof machinePrev === 'function' ? machinePrev(it.ex, it.mach, U()) : null;
+  if (mp) prev = { ...(prev || { note: '' }), sets: mp.sets, t: mp.t, scoped: false };
+  else if (it.mach && typeof machineUsed === 'function' && machineUsed(it.ex)) prev = null;
   const kind = exKind(it.ex); const u = it.u || U();
+  /* a set already done keeps the Last numbers it was done against */
+  if (it.prev && typeof prevSetText === 'function') it.sets.forEach((x, j) => { if (isDone(x) && x.pv === undefined) x.pv = prevSetText(it, j, kind); });
   const fine = fineFor(u);
   const rw = v => u === U() ? r05(v) : roundToInc(conv(v, U(), u), unitInc(u));
   it.prev = prev ? prev.sets.map(x => ({ w: rw(+x.w || 0), r: x.r })) : null;
   it.prevNote = prev ? prev.note : ''; it.prevT = prev ? prev.t : 0;
-  it.prevWhere = prev && prev.scoped ? 'in this workout' : prev && typeof prefillCtx === 'function' && prefillCtx() ? 'in any workout' : '';
+  it.prevWhere = it.mach ? 'on ' + it.mach : prev && prev.scoped ? 'in this workout' : prev && typeof prefillCtx === 'function' && prefillCtx() ? 'in any workout' : '';
   const P = prev ? progPlan(it, kind, u, occ) : { mode: 'hold' };
   it.bump = P.mode === 'bump'; it.prog = P.mode !== 'hold' ? { mode: P.mode, msg: P.msg, src: P.src || null, rule: !!P.rule } : null;
   const top = repTop(it.target.reps), low = repBottom(it.target.reps) || top;
@@ -130,7 +137,10 @@ function refillLift(it, occ) {
   it.sets.forEach((x, j) => {
     if (!x.id) x.id = uid('t');
     if (isDone(x)) { prevT = Math.round(num(x.r)) || prevT; return; }
-    const p = it.prev ? (it.prev[j] || it.prev[it.prev.length - 1]) : null;
+    /* switching machine mid-lift: the sets left start from that machine's first set last time */
+    const jj0 = it.mach ? it.sets.slice(0, j).filter(y => !isDone(y)).length : j;
+    const p = it.prev ? (it.prev[jj0] || it.prev[it.prev.length - 1]) : null;
+    if (it.mach && it.sets.some(isDone)) x.pv = p ? (kind === 'bodyweight' && !(+p.w) ? p.r + ' reps' : fmt(+p.w || 0) + ' × ' + p.r) : '';
     if (!p) { x.gw = ''; x.gr = low ? String(low) : ''; return; }
     let wv = +p.w || 0;
     if (fitW) wv = fitW;
@@ -150,7 +160,7 @@ function refillLift(it, occ) {
     if (top && P.mode !== 'push' && P.mode !== 'reps') { g = Math.min(g, prevT); if (!newW) g = Math.max(g, Math.min(pr, top)); g = Math.max(g, Math.min(low || 1, prevT)); }
     x.gr = String(g); prevT = g;
   });
-  if (it.mach && typeof applyMachine === 'function') applyMachine(it, it.mach, true);
+  it.sets.forEach(x => { if (isDone(x)) return; if (!(it.mach && it.sets.some(isDone))) delete x.pv; if (it.mach) x.m = it.mach; else delete x.m; });
 }
 /* "Last · Mon, Oct 19: 140 × 5, 5, 4 · 135 × 8" */
 function lastLine(it) {

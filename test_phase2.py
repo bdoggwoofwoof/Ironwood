@@ -60,7 +60,7 @@ async def main():
         check('no stale Nutrition placeholder', 'Coming later' not in await pg.inner_text('body'))
         await pg.click('#profile-more'); await pg.wait_for_timeout(300)
         hs2 = await ev("[...document.querySelectorAll('#profile-advanced .section-h h2')].map(h => h.textContent.trim())")
-        check('Advanced page has the rest', hs2 == ['Weight jumps', 'Rest timer', 'Personal records', 'Streaks', 'Rep ranges'], hs2)
+        check('Advanced page has the rest', hs2 == ['Weight jumps', 'Plan changes', 'Rest timer', 'Personal records', 'Streaks', 'Rep ranges'], hs2)
         check('Advanced page has a title and a back button', (await pg.inner_text('.hdr h1')).lower() == 'training settings' and await pg.locator('.hdr .pill-btn').count() == 1)
         await pg.locator('.hdr .pill-btn').click(); await pg.wait_for_timeout(200)
         check('back returns to Profile', await pg.locator('#profile-more').count() == 1)

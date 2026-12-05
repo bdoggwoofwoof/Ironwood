@@ -293,7 +293,7 @@ let SUPPRESS = 0;
 const SW = { open: null };
 
 /* ---------- workout actions ---------- */
-function touch(delay = 2500) { if (!S.active) return; S.active.updatedAt = Date.now(); schedule('active', delay); S.rerender(); }
+function touch(delay = 2500) { if (!S.active) return; S.active.updatedAt = Date.now(); schedule('active', delay); S.rerender(); if (typeof planAskSoon === 'function') planAskSoon(); }
 function startWorkout(routine, day0) {
   const day = typeof focusDay === 'function' ? focusDay(routine, day0) : day0;
   if (S.active) { openSheet({ type: 'confirm', title: 'Workout in progress', body: 'Finish or discard the current workout before starting another.', ok: 'Go to workout', onOk: () => { closeSheet(); UI.setTab('train'); } }); return; }
@@ -301,7 +301,7 @@ function startWorkout(routine, day0) {
   PREFILL_CTX = { rid: routine ? routine.id : null, did: day ? day.id : null };
   S.active = { dlSync: 1, id: uid('s'), routineId: routine ? routine.id : null, routineName: routine ? routine.name : '', dayId: day ? day.id : null, name: day ? day.name : 'Workout', startedAt: Date.now(), updatedAt: Date.now(), items: day ? day.items.map((x, i, arr) => makeSlot(x, arr.slice(0, i).filter(y => y.ex === x.ex && (y.group || '') === (x.group || '')).length)) : [] };
   if (day) day.items.forEach((x, i) => { if (x.dl && S.active.items[i] && typeof presetDrops === 'function') presetDrops(S.active.items[i], x.dl, S.active.items[i].u || U()); });
-  applyBusy(S.active); pickCalib(S.active);
+  applyBusy(S.active); pickCalib(S.active); if (typeof setPlanBase === 'function') setPlanBase(S.active);
   if (day && day.timer) S.active.timer = clone(day.timer);
   if (day && day.fight) S.active.fight = clone(day.fight);
   touch(500); UI.setView(null); UI.setTab('train'); scrollTo(0, 0);
@@ -399,7 +399,7 @@ function finishWorkout(opts = {}) {
     return;
   }
   const items = a.items.map(it => ({ ex: it.ex, ...((it.wu || []).some(wuDone) ? { wu: it.wu.filter(wuDone).map(x => ({ w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r || x.gr)), ...(x.n && x.n.trim() ? { n: x.n.trim() } : {}) })).filter(x => x.r >= 1) } : {}), ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
-    sets: it.sets.filter(isDone).map(x => { const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
+    sets: it.sets.filter(isDone).map(x => { const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.m) o.m = x.m; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
   if (!items.length) { commit(st => { st.active = null; st.rest = null; }, 'active', 300); return; }
   const now = Date.now(); const ended = opts.endedAt && opts.endedAt > a.startedAt ? opts.endedAt : now;
   const session = { id: a.id, routineId: a.routineId, routineName: a.routineName, dayId: a.dayId, name: a.name, startedAt: a.startedAt, endedAt: ended, updatedAt: now, items, prs: [] };
@@ -1247,6 +1247,9 @@ function ProfileScreen({ view }) {
   if (view && view.type === 'advanced') return html`<div class="stack" style="gap:12px" id="profile-advanced">
     <div class="section-h" style="margin-top:6px"><h2>Weight jumps</h2></div>
     <div class="card stack" style="gap:14px"><${ProgressionSettings} set=${set}/></div>
+    <div class="section-h"><h2>Plan changes</h2></div>
+    <div class="card stack" style="gap:8px"><div><span class="lbl">When you change a workout from a plan, ask whether to change the plan too</span><div class="seg wide" id="set-planAsk">${PLAN_ASK.map(([k, l]) => html`<button key=${k} class=${planAsk() === k ? 'on' : ''} aria-pressed=${planAsk() === k} onClick=${() => set('planAsk', k)}>${l}</button>`)}</div></div>
+      <p class="small muted">Swaps, added or removed exercises, added or deleted sets, rep ranges, supersets and order. Never keeps every change to the workout it's made in.</p></div>
     <div class="section-h"><h2>Rest timer</h2></div>
     <div class="card stack" style="gap:12px">
       <div><span class="lbl">Superset rest starts after</span><div class="seg wide">${[['each', 'Each exercise'], ['round', 'The full round']].map(([k, l]) => html`<button key=${k} class=${st.ssMode === k ? 'on' : ''} onClick=${() => set('ssMode', k)}>${l}</button>`)}</div></div>
@@ -1942,34 +1945,14 @@ function BWSheet() {
 }
 /* The first exercise can't be in a superset with the one above it */
 const ssTop = items => { if (items && items[0] && items[0].ss) items[0].ss = false; };
-/* Dec 5 (Newt): after swapping an exercise in a workout from a plan, ask whether it's just for this workout or the plan
-   too, from next time. Changing the plan writes your copy of it (a library plan becomes your edited version, as Edit does). */
-function planSlotOf(a, it) {
-  const r = a && a.routineId && getRoutine(a.routineId); if (!r || !it.slot) return null;
-  for (const d of r.days) { const x = d.items.find(i => i.id === it.slot); if (x) return { r, d, x }; } return null;
-}
-function setPlanSlotEx(a, it, exId) {
-  const id = a.routineId; const base = getRoutine(id); if (!base) return false; let ok = false;
-  commit(st => { const r = st.meta.routines[id] ? st.meta.routines[id] : (st.meta.routines[id] = libBase(id) ? { ...clone(base), source: 'mine', base: id, createdAt: Date.now() } : clone(base));
-    for (const d of r.days) { const x = d.items.find(i => i.id === it.slot); if (x) { x.ex = exId; ok = true; break; } } }, 'meta');
-  return ok;
-}
-function askSwapScope(a, it, was) {
-  const ps = planSlotOf(a, it); if (!ps || ps.x.ex === it.ex) return;
-  const dayName = ps.r.days.length > 1 ? ' · ' + ps.d.name : '';
-  openSheet({ type: 'swapScope', title: 'Swapped to ' + exName(it.ex), sub: exName(ps.x.ex) + ' is in ' + ps.r.name + dayName + '.', acts: [
-    ['sw-today', 'Just this workout', 'Next time ' + ps.r.name + ' has ' + exName(ps.x.ex) + ' again.', () => closeSheet()],
-    ['sw-plan', 'Change the plan too', 'From next time ' + ps.r.name + dayName + ' has ' + exName(it.ex) + '. Logged workouts stay as they were.', () => { if (setPlanSlotEx(a, it, it.ex)) { delete it.planned; touch(); showToast({ kind: 'info', text: ps.r.name + ' updated' }); } closeSheet(); }]] });
-}
 function SlotSheet({ it }) {
   const a = S.active; const rs = routineSlot(a, it); const idx = a.items.indexOf(it); const u = it.u || U();
-  const alsoBox = rs ? html`<label class="toggle" style="margin:8px 0"><input type="checkbox" id="also-routine" checked=${ALSO.v} onChange=${e => { ALSO.v = e.target.checked; S.rerender(); }}/>Also change it in ${a.routineName}</label>`
-    : a.routineId && getRoutine(a.routineId) && getRoutine(a.routineId).source === 'builtin' ? html`<p class="note" style="margin:8px 0">This change applies to today. Edit the plan to make it permanent.</p>` : null;
-  const persist = patch => { if (rs && ALSO.v) commit(x => { Object.assign(rs, patch); }, 'meta'); };
+  /* Dec 5: plan changes are asked about (planchg.js) instead of a per-sheet "Also change it in the plan" box */
+  const alsoBox = a.base && typeof planAsk === 'function' ? html`<p class="note" id="slot-plan-note" style="margin:8px 0">Changes here are for this workout. ${planAsk() === 'never' ? 'To change ' + a.routineName + ', edit the plan.' : 'Ironwood asks ' + (planAsk() === 'each' ? 'after each change' : 'when you finish') + ' whether to change ' + a.routineName + ' too.'}</p>` : null;
   const exR = S.meta.exRest[it.ex];
   return html`<${Sheet} label="Exercise options"><h2>${exName(it.ex)}</h2>${getEx(it.ex).how ? html`<p class="note" id="slot-how" style="margin-bottom:8px">${getEx(it.ex).how}</p>` : null}
-    <button class="opt" id="opt-swap" onClick=${() => openSheet({ type: 'swap', ex: it.ex, title: 'Swap exercise', onPick: ex => { const was = it.ex; if (it.slot || a.routineId) { const p = it.planned || it.ex; if (ex.id === p) delete it.planned; else it.planned = p; } it.ex = ex.id; it.u = slotUnit(ex.id); refill(it); closeSheet(); touch(); askSwapScope(a, it, was); } })}>${I.swap}<div><div>Swap exercise</div><div class="d">Suggestions that keep the same movement${it.planned ? '. Planned: ' + exName(it.planned) : ''}</div></div></button>
-    <button class="opt" onClick=${() => openSheet({ type: 'group', current: it.group, dayName: a.name, extra: alsoBox, onPick: g => { it.group = g; applyRange(it.target, g); refill(it); persist({ group: g, ...(g in RANGE_REPS ? { reps: RANGE_REPS[g] } : {}) }); closeSheet(); touch(); } })}>${I.layers}<div><div>Rep range: ${it.group ? (RANGE_NAME[it.group] || it.group) : 'none'}</div><div class="d">Each range keeps its own history</div></div></button>
+    <button class="opt" id="opt-swap" onClick=${() => openSheet({ type: 'swap', ex: it.ex, title: 'Swap exercise', onPick: ex => { if (it.slot || a.routineId) { const p = it.planned || it.ex; if (ex.id === p) delete it.planned; else it.planned = p; } it.ex = ex.id; it.u = slotUnit(ex.id); refill(it); closeSheet(); touch(); } })}>${I.swap}<div><div>Swap exercise</div><div class="d">Suggestions that keep the same movement${it.planned ? '. Planned: ' + exName(it.planned) : ''}</div></div></button>
+    <button class="opt" onClick=${() => openSheet({ type: 'group', current: it.group, dayName: a.name, extra: alsoBox, onPick: g => { it.group = g; applyRange(it.target, g); refill(it); closeSheet(); touch(); } })}>${I.layers}<div><div>Rep range: ${it.group ? (RANGE_NAME[it.group] || it.group) : 'none'}</div><div class="d">Each range keeps its own history</div></div></button>
     <button class="opt" onClick=${() => openSheet({ type: 'exRest', ex: it.ex })}>${I.timer}<div><div>Rest timer: ${exR != null ? (exR ? clock(exR) : 'off') : 'default'}</div><div class="d">A rest time just for this exercise</div></div></button>
     ${['bodyweight'].includes(exKind(it.ex)) || isMeasured(exKind(it.ex)) ? null : html`<button class="opt" id="opt-jump" onClick=${() => openSheet({ type: 'exJump', ex: it.ex, u0: u })}>${I.up}<div><div>Weight jump: +${fmt(jumpFor(it.ex, u))} ${u}${(S.meta.exJump || {})[it.ex] ? '' : ' (default)'}</div><div class="d">How much to add when every set hits the top of the range</div></div></button>`}
     ${isMeasured(exKind(it.ex)) ? null : html`<button class="opt" id="opt-machines" onClick=${() => openSheet({ type: 'machines', ex: it.ex, itId: it.id })}>${I.edit}<div><div>Machines${machinesOf(it.ex).length ? ': ' + machinesOf(it.ex).join(', ') : ''}</div><div class="d">Different weights on different machines? Name them and switch mid-lift.</div></div></button>`}
@@ -1988,7 +1971,7 @@ function FinishSheet() {
   const open = a.items.reduce((n, it) => n + it.sets.filter(x => !isDone(x)).length, 0);
   return html`<${Sheet} label="Finish workout"><h2>${done ? 'Finish workout?' : 'No sets logged yet'}</h2>
     <p class="note" style="margin-bottom:14px">${done ? done + ' set' + (done === 1 ? '' : 's') + ' will be saved.' + (open ? ' ' + open + ' set' + (open === 1 ? '' : 's') + ' you didn’t log will be left out.' : '') : a.run ? 'Nothing logged yet. Tap ✓ on the parts of the run you did.' : 'Type reps for the sets you did, or swipe them right to log them as shown.'}</p>
-    <div class="stack">${done ? html`<button class="btn primary wide" onClick=${() => { closeSheet(); finishWorkout(); }}>Save workout</button>` : null}
+    <div class="stack">${done ? html`<button class="btn primary wide" id="finish-save" onClick=${() => finishWithPlanAsk()}>Save workout</button>` : null}
       <button class="btn wide" onClick=${closeSheet}>Keep going</button>
       <button class="btn text danger wide" id="finish-discard" onClick=${() => done ? openSheet({ type: 'confirm', title: 'Discard this workout?', body: done + ' logged set' + (done === 1 ? '' : 's') + ' will be lost. Nothing from this session will be saved.', ok: 'Discard', danger: true, onOk: discardWorkout }) : discardWorkout()}>Discard workout</button></div><//>`;
 }
@@ -2189,7 +2172,7 @@ function SheetHost({ sheet }) {
     case 'calendar': return html`<${CalendarSheet}/>`;
     case 'addons': return html`<${AddonsSheet}/>`;
     case 'aboutYou': return html`<${AboutYouSheet}/>`;
-    case 'swapScope': return html`<${Sheet} label=${sheet.title}><h2>${sheet.title}</h2><p class="note">${sheet.sub}</p><div class="stack" style="margin-top:10px">${sheet.acts.map(([id, l, d, fn]) => html`<button key=${id} id=${id} class="opt" onClick=${fn}><div style="flex:1"><div>${l}</div>${d ? html`<div class="d">${d}</div>` : null}</div></button>`)}</div><//>`;
+    case 'planChg': return html`<${PlanChgSheet} when=${sheet.when}/>`;
     case 'planMore': return html`<${Sheet} label=${sheet.title}><h2>${sheet.title}</h2><div class="stack" style="margin-top:10px">${sheet.acts.map(([id, l, d, fn, danger]) => html`<button key=${id} id=${id} class=${'opt' + (danger ? ' danger' : '')} onClick=${fn}><div style="flex:1"><div>${l}</div>${d ? html`<div class="d">${d}</div>` : null}</div></button>`)}<button class="btn wide" onClick=${closeSheet}>Cancel</button></div><//>`;
     case 'schedule': return html`<${Sheet} label="Your schedule"><${PlanWeekCard}/><button class="btn wide" style="margin-top:10px" onClick=${closeSheet}>Done</button><//>`;
     case 'exJump': return html`<${ExJumpSheet} ...${sheet}/>`;
@@ -2245,6 +2228,7 @@ function SheetHost({ sheet }) {
 /*@include myplan.js*/
 /*@include restpills.js*/
 /*@include warmup.js*/
+/*@include planchg.js*/
 
 const exSideOn = ex => !!(S.meta.exSide || {})[ex];
 function toggleSide(ex) {

@@ -50,6 +50,17 @@ async def main():
         check('no chips until you name machines', await pg.locator('.mach-row').count() == 1)
         await ev("openSheet({ type: 'slot', it: S.active.items[1] })"); await pg.wait_for_timeout(200)
         check('⋯ menu offers Machines', await pg.locator('#opt-machines').count() == 1)
+        # Dec 5 (Newt): sets save their machine, so next time fills in last time's weights on it (with targets to beat)
+        out = await ev(f"""(() => {{ commit(st => {{ st.active = null; }}, 'active'); S.active = null; startWorkout(null, null); const it = makeSlot({{ ex: '{ex}', sets: 3, reps: '10-15' }}); S.active.items.push(it); applyMachine(it, 'Stack B', true);
+          it.sets.forEach(s => {{ s.w = '120'; s.r = '11'; completeSet(it, s, false); }}); finishWorkout(); closeSheet();
+          const saved = sessionList().slice(-1)[0].items[0].sets.map(x => x.m);
+          startWorkout(null, null); const it2 = makeSlot({{ ex: '{ex}', sets: 3, reps: '10-15' }}); S.active.items.push(it2);
+          const r = {{ saved, mach: it2.mach, gw: it2.sets.map(s => s.gw), gr: it2.sets.map(s => s.gr) }}; commit(st => {{ st.active = null; }}, 'active'); return r; }})()""")
+        check('sets save which machine they were on', out['saved'] == ['Stack B'] * 3, out)
+        check('...so next time the weights fill in from that machine, reps to beat', out['mach'] == 'Stack B' and out['gw'] == ['120'] * 3 and out['gr'] == ['12', '12', '12'], out)
+        out = await ev("""(() => {{ S.meta.machines = {{ 'b-cable-fly': ['pec fly machine', 'Cables'] }}; const t = Date.now() - 864e5; S.sessions = {{ o: {{ id: 'o', name: 'W', startedAt: t, endedAt: t + 3e6, prs: [], items: [{{ ex: 'b-cable-fly', group: '', u: 'lb', sets: [{{ w: 40, r: 12 }}, {{ w: 40, r: 11 }}] }}] }} }}; S.ver++;
+          startWorkout(null, null); const it = makeSlot({{ ex: 'b-cable-fly', sets: 2, reps: '10-15' }}); S.active.items.push(it); const r = {{ mach: it.mach, gw: it.sets.map(s => s.gw) }}; commit(st => {{ st.active = null; }}, 'active'); return r; }})()""".replace('{{', '{').replace('}}', '}'))
+        check('older workouts saved without a machine still fill in the weights', out['gw'] == ['40', '40'], out)
         check('no page errors', not errs, errs[:3]); await b.close()
 try: asyncio.run(main())
 finally: srv.terminate()

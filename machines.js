@@ -19,17 +19,11 @@ function lastMachine(ex) {
   for (let i = list.length - 1; i >= 0; i--) for (const it of list[i].items || []) if (it.ex === ex) { const x = it.sets.slice().reverse().find(y => y.m && have.includes(y.m)); if (x) return x.m; }
   return have[0] || '';
 }
+/* Dec 5: switching machine re-fills the sets left from last time on that machine, with the usual targets to beat */
+const machineUsed = ex => { const have = machinesOf(ex); return sessionList().some(s => (S.active && s.id === S.active.id) ? false : (s.items || []).some(it => it.ex === ex && it.sets.some(x => x.m && have.includes(x.m)))); };
 function applyMachine(it, name, quiet) {
-  it.mach = name || ''; const u = it.u || U(); const pv = name ? machinePrev(it.ex, name, u) : null; const kind = exKind(it.ex);
-  if (name) { it.prevWhere = 'on ' + name; if (pv) { it.prev = pv.sets; it.prevT = pv.t; } }
-  const open = it.sets.filter(x => !isDone(x));
-  open.forEach((x, k) => {
-    x.m = name || undefined;
-    const p = pv ? (pv.sets[k] || pv.sets[pv.sets.length - 1]) : null;
-    x.pv = p ? (kind === 'bodyweight' && !p.w ? p.r + ' reps' : fmt(p.w) + ' × ' + p.r) : '';
-    if (p) { x.gw = p.w ? String(p.w) : ''; x.gr = String(p.r); } else if (name) { x.gw = ''; }
-  });
-  if (!quiet) { touch(); showToast({ kind: 'info', text: name ? (pv ? 'On ' + name + '. Weights from last time on it.' : 'On ' + name + '. First time on this machine.') : 'No machine' }); }
+  it.mach = name || ''; refill(it);
+  if (!quiet) { touch(); const pv = name ? machinePrev(it.ex, name, it.u || U()) : null; showToast({ kind: 'info', text: name ? (pv ? 'On ' + name + '. Weights from last time on it.' : 'On ' + name + (machineUsed(it.ex) ? '. First time on this machine.' : '.')) : 'No machine' }); }
 }
 function initMachine(it) { if (!machinesOf(it.ex).length) return; const m = lastMachine(it.ex); if (m) applyMachine(it, m, true); }
 function MachineRow({ it }) {

@@ -2129,6 +2129,7 @@ function SheetHost({ sheet }) {
     case 'restore': return html`<${RestoreSheet}/>`;
     case 'confirm': return html`<${ConfirmSheet} ...${sheet}/>`;
     case 'setActs': return html`<${SetActsSheet} ...${sheet}/>`;
+    case 'wuActs': return html`<${WuActsSheet} ...${sheet}/>`;
     case 'day': return html`<${DaySheet} k=${sheet.k}/>`;
     case 'chday': return html`<${ChDaySheet} id=${sheet.id} k=${sheet.k}/>`;
     case 'restPick': return html`<${RestPickSheet}/>`;

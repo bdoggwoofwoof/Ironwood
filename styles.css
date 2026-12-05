@@ -969,11 +969,8 @@ body:has(#quick-fab) main{padding-bottom:84px}
 @media (prefers-reduced-motion: reduce){.rest-pill{transition:none}.rest-pill.go{animation:none}}
 body:has(.rest-pills) main{padding-bottom:calc(var(--tabs-h, 66px) + 150px)}
 .wu-rows{display:flex;flex-direction:column;gap:4px;margin:2px 0 6px}
-.wu-row{display:grid;grid-template-columns:26px 70px 56px 44px 36px;gap:8px;align-items:center;padding:3px 4px;border-radius:10px;background:var(--surface);border-left:3px solid var(--ink-3)}
-.wu-row input{width:100%;text-align:center;background:var(--raised);border:1.5px solid transparent;border-radius:9px;padding:7px 4px;font-size:calc(16 * var(--u));font-weight:600;font-variant-numeric:tabular-nums}
-.wu-row input:focus{border-color:var(--accent);outline:none}.wu-row.done input{color:var(--ink-2)}
-.wu-lbl{font-weight:800;color:var(--ink-3);text-align:center}
-.wu-tick{min-width:44px;min-height:40px;border-radius:10px;display:grid;place-items:center;background:var(--raised);color:var(--ink-3)}.wu-tick svg{width:18px;height:18px}.wu-tick.on{background:var(--good, #2fa36b);color:#fff}
+.wu-row{border-left:3px solid var(--ink-3)}
+.wu-row .n.wu-lbl{color:var(--ink-3)}
 .wu-hist{margin:2px 0 4px}
 /* Nov 30 (Newt): superset timers all the same width; long exercise names wrap, so heights may differ */
 .rest-pill{width:min(168px, calc((100vw - 36px) / 2));max-width:none;transition:width .35s ease,opacity .35s ease,padding .35s ease,margin .35s ease}

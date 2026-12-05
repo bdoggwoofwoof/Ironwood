@@ -79,6 +79,10 @@ async def main():
         await pg.locator('#swap-top .opt').first.click(); await pg.wait_for_timeout(300)
         it = await ev("[exName(S.active.items[3].ex), S.active.items[3].planned]")
         check('swap records what the plan said', it[1] == 'b-leg-extension' and it[0] != 'Leg Extension', it)
+        # Dec 5 (Newt): after a swap, choose just this workout or the plan too
+        check('after a swap it asks: just this workout or the plan too', await pg.locator('#sw-today').count() == 1 and await pg.locator('#sw-plan').count() == 1, await pg.locator('.sheet').count())
+        await pg.click('#sw-today'); await pg.wait_for_timeout(200)
+        check('...Just this workout leaves the plan alone', await ev("getRoutine('bi-heartwood').days[3].items.some(i => i.id === S.active.items[3].slot && i.ex === 'b-leg-extension')") and await pg.locator('.sheet').count() == 0)
         await ev("S.active.items.forEach(i => i.sets.forEach(x => { x.w = '50'; x.r = '10'; x.c = Date.now(); })); finishWorkout(); closeSheet()"); await pg.wait_for_timeout(300)
         saved = await ev("(() => { const s = sessionList()[sessionList().length - 1]; return s.items[3].planned; })()")
         check('history keeps the planned exercise', saved == 'b-leg-extension', saved)
@@ -188,6 +192,16 @@ async def main():
                 await ev(setup); await pg.wait_for_timeout(400)
                 v += await ev("axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag22aa'] }).then(r => r.violations.map(x => x.id + ':' + x.nodes.length))")
             check('no automated WCAG violations on Plans, a plan page and the swap sheet', not v, v)
+        # Change the plan too: a library plan becomes your edited copy, from next time
+        await ev("(() => { S.active = null; const r = getRoutine('bi-sapwood'); startWorkout(r, r.days[1]); UI.setTab('train'); openSheet({ type: 'slot', it: S.active.items[2] }); })()"); await pg.wait_for_timeout(300)
+        before = await ev("[S.active.items[2].slot, S.active.items[2].ex]")
+        await pg.click('#opt-swap'); await pg.wait_for_timeout(300); await pg.locator('#swap-top .opt').first.click(); await pg.wait_for_timeout(300)
+        new_ex = await ev("S.active.items[2].ex")
+        await pg.click('#sw-plan'); await pg.wait_for_timeout(300)
+        pl = await ev(f"(() => {{ const r = getRoutine('bi-sapwood'); const x = r.days.flatMap(d => d.items).find(i => i.id === '{before[0]}'); return [x.ex, !!S.meta.routines['bi-sapwood'], S.active.items[2].planned || null, r.days.length]; }})()")
+        check('Change the plan too: the plan has the new exercise from next time', pl[0] == new_ex and new_ex != before[1] and pl[1] and pl[2] is None and pl[3] == 4, [before, new_ex, pl])
+        await ev("S.active.items[2].sets.forEach(x => { x.w = '50'; x.r = '10'; x.c = Date.now(); }); finishWorkout(); closeSheet()"); await pg.wait_for_timeout(300)
+        check('...and the next workout starts with it', await ev(f"(() => {{ const r = getRoutine('bi-sapwood'); startWorkout(r, r.days[1]); const it = S.active.items.find(i => i.slot === '{before[0]}'); const e = it && it.ex; commit(st => {{ st.active = null; }}, 'active'); return e; }})()") == new_ex)
         check('no page errors', not errs, errs)
         await b.close()
 

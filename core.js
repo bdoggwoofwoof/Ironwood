@@ -540,6 +540,8 @@ function SetRow({ it, s, j, kind }) {
   const cancel = () => { if (drag.current && drag.current.on) setX(base, true); drag.current = null; };
   const clickCap = e => { if (Date.now() - SUPPRESS < 350) { e.preventDefault(); e.stopPropagation(); return; }
     if (side) { e.preventDefault(); e.stopPropagation(); SW.open = null; S.rerender(); } };
+  /* Dec 5 (Newt): a small ↓ badge on a set's weight when today's suggestion is lighter than last time; tap it for why */
+  const lighter = !done && !String(s.w || '').trim() && kind !== 'assisted' && isLighter(it, s, j);
   const wLbl = kind === 'assisted' ? 'Assist ' + u : kind === 'bodyweight' ? 'Added ' + u : u;
   const act = (cls, icon, label, fn) => html`<button class=${'act ' + cls} tabindex=${side ? 0 : -1} onClick=${fn}><span class="pill">${icon}</span><span class="al">${label}</span></button>`;
   const noteCell = ne
@@ -554,13 +556,18 @@ function SetRow({ it, s, j, kind }) {
     </div>
     <div ref=${ref} class=${'set-row' + (done ? ' done' : '')} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${cancel} onClickCapture=${clickCap}>
       <button type="button" class=${'n' + (s.pr && done ? ' pr' : '')} id=${'sn-' + s.id} aria-label=${'Set ' + (j + 1) + (done ? ', logged' : '') + ((s.drops || []).length ? ', drop set' : '') + '. Actions'} onClick=${() => openSheet({ type: 'setActs', it, s })}>${j + 1}${(s.drops || []).length ? html`<small class="drop-d" aria-hidden="true">D</small>` : null}</button>
-      <input id=${'w-' + s.id} type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" value=${s.w} placeholder=${s.gw || (kind === 'bodyweight' ? '0' : '–')} aria-label=${'Set ' + (j + 1) + ' ' + wLbl}
-        onFocus=${e => { selAll(e); setFoc('w'); }} onBlur=${() => setFoc(f => f === 'w' ? null : f)} onInput=${e => { s.w = e.target.value; touch(); }} onChange=${() => afterEdit(it, s)} onKeyDown=${enterBlur}/>
+      <span class="w-cell"><input id=${'w-' + s.id} type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" value=${s.w} placeholder=${s.gw || (kind === 'bodyweight' ? '0' : '–')} aria-label=${'Set ' + (j + 1) + ' ' + wLbl + (lighter ? ', lighter than last time' : '')}
+        onFocus=${e => { selAll(e); setFoc('w'); }} onBlur=${() => setFoc(f => f === 'w' ? null : f)} onInput=${e => { s.w = e.target.value; touch(); }} onChange=${() => afterEdit(it, s)} onKeyDown=${enterBlur}/>${lighter ? html`<button type="button" class="w-dn" id=${'wdn-' + s.id} aria-label=${'Why set ' + (j + 1) + ' is lighter'} onClick=${e => { e.stopPropagation(); showToast({ kind: 'info', ms: 7000, text: lighterWhy(it, s, j) }); }}>${I.down}</button>` : null}</span>
       <input id=${'r-' + s.id} type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" value=${s.r} placeholder=${s.gr || '–'} aria-label=${'Set ' + (j + 1) + ' reps'}
         onFocus=${e => { selAll(e); setFoc('r'); }} onBlur=${() => setFoc(f => f === 'r' ? null : f)} onInput=${e => { s.r = e.target.value; touch(); }} onChange=${() => afterEdit(it, s)} onKeyDown=${enterBlur}/>
       <div class="last-note">${!ne && prevSetText(it, j, kind) ? html`<span class="prev num" id=${'pv-' + s.id} aria-label=${'Set ' + (j + 1) + ' last time: ' + prevSetText(it, j, kind)}>${prevSetText(it, j, kind)}</span>` : null}${noteCell}</div>
     </div></div><${DropRows} it=${it} s=${s} j=${j} kind=${kind}/><${RirRow} it=${it} s=${s} j=${j}/>${s.pr && done && s.prInfo && s.prInfo.length ? html`<p class="pr-line" role="note" aria-label=${'Set ' + (j + 1) + ' personal record: ' + s.prInfo.join(', ')}>${s.prInfo.map((t, k) => html`<span key=${k}>PR · ${t}</span>`)}</p>` : null}</div>`;
 }
+function lastSetFor(it, j) { const pv = it.prev || []; return pv[j] || pv[pv.length - 1] || null; }
+function isLighter(it, s, j) { const p = lastSetFor(it, j); const g = num(s.gw); return !!(p && g > 0 && +p.w > 0 && g < +p.w - 1e-9); }
+function lighterWhy(it, s, j) { const p = lastSetFor(it, j); const u = it.u || U();
+  const why = it.prog && (it.prog.mode === 'step' || it.prog.mode === 'deload') ? it.prog.msg : 'Last time this set was ' + fmt(+p.w) + ' ' + u + ' × ' + p.r + '.';
+  return 'Lighter today: ' + fmt(num(s.gw)) + ' ' + u + ' instead of ' + fmt(+p.w) + '. ' + why.replace(/^Lighter today: \S+ \S+\. /, ''); }
 function ExNote({ it }) {
   const [ed, setEd] = useState(false); const ref = useRef(null);
   useEffect(() => { if (ed && ref.current) ref.current.focus(); }, [ed]);

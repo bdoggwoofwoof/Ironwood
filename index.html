@@ -3774,7 +3774,7 @@ function ProfileScreen({ view }) {
     <div class="section-h" style="margin-top:12px"><h2>Help</h2></div>
     <div class="card stack" style="gap:8px"><button class="btn wide" id="profile-tour" onClick=${() => startTour('full')}>Take the full tour</button><button class="btn wide" onClick=${() => openSheet({ type: 'feedback' })}>Send feedback</button></div>
     <div class="section-h"><h2>About</h2></div>
-    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version fb00749</p></div>
+    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version 1210e82</p></div>
     ${typeof TIP_URL !== 'undefined' && TIP_URL && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? html`<div class="card stack tip-card-support" id="tip-card"><div style="font-weight:700">Enjoying Ironwood?</div><p class="note">It’s free, with no ads or accounts. If it helps your training, you can buy me a coffee, once or monthly.</p><a class="btn primary wide" id="tip-link" href=${TIP_URL} target="_blank" rel="noopener">☕ Buy me a coffee</a></div>` : null}
   </div>`;
 }
@@ -4417,6 +4417,25 @@ function BWSheet() {
 }
 /* The first exercise can't be in a superset with the one above it */
 const ssTop = items => { if (items && items[0] && items[0].ss) items[0].ss = false; };
+/* Dec 5 (Newt): after swapping an exercise in a workout from a plan, ask whether it's just for this workout or the plan
+   too, from next time. Changing the plan writes your copy of it (a library plan becomes your edited version, as Edit does). */
+function planSlotOf(a, it) {
+  const r = a && a.routineId && getRoutine(a.routineId); if (!r || !it.slot) return null;
+  for (const d of r.days) { const x = d.items.find(i => i.id === it.slot); if (x) return { r, d, x }; } return null;
+}
+function setPlanSlotEx(a, it, exId) {
+  const id = a.routineId; const base = getRoutine(id); if (!base) return false; let ok = false;
+  commit(st => { const r = st.meta.routines[id] ? st.meta.routines[id] : (st.meta.routines[id] = libBase(id) ? { ...clone(base), source: 'mine', base: id, createdAt: Date.now() } : clone(base));
+    for (const d of r.days) { const x = d.items.find(i => i.id === it.slot); if (x) { x.ex = exId; ok = true; break; } } }, 'meta');
+  return ok;
+}
+function askSwapScope(a, it, was) {
+  const ps = planSlotOf(a, it); if (!ps || ps.x.ex === it.ex) return;
+  const dayName = ps.r.days.length > 1 ? ' · ' + ps.d.name : '';
+  openSheet({ type: 'swapScope', title: 'Swapped to ' + exName(it.ex), sub: exName(ps.x.ex) + ' is in ' + ps.r.name + dayName + '.', acts: [
+    ['sw-today', 'Just this workout', 'Next time ' + ps.r.name + ' has ' + exName(ps.x.ex) + ' again.', () => closeSheet()],
+    ['sw-plan', 'Change the plan too', 'From next time ' + ps.r.name + dayName + ' has ' + exName(it.ex) + '. Logged workouts stay as they were.', () => { if (setPlanSlotEx(a, it, it.ex)) { delete it.planned; touch(); showToast({ kind: 'info', text: ps.r.name + ' updated' }); } closeSheet(); }]] });
+}
 function SlotSheet({ it }) {
   const a = S.active; const rs = routineSlot(a, it); const idx = a.items.indexOf(it); const u = it.u || U();
   const alsoBox = rs ? html`<label class="toggle" style="margin:8px 0"><input type="checkbox" id="also-routine" checked=${ALSO.v} onChange=${e => { ALSO.v = e.target.checked; S.rerender(); }}/>Also change it in ${a.routineName}</label>`
@@ -4424,7 +4443,7 @@ function SlotSheet({ it }) {
   const persist = patch => { if (rs && ALSO.v) commit(x => { Object.assign(rs, patch); }, 'meta'); };
   const exR = S.meta.exRest[it.ex];
   return html`<${Sheet} label="Exercise options"><h2>${exName(it.ex)}</h2>${getEx(it.ex).how ? html`<p class="note" id="slot-how" style="margin-bottom:8px">${getEx(it.ex).how}</p>` : null}
-    <button class="opt" id="opt-swap" onClick=${() => openSheet({ type: 'swap', ex: it.ex, title: 'Swap exercise', onPick: ex => { if (it.slot || a.routineId) { const p = it.planned || it.ex; if (ex.id === p) delete it.planned; else it.planned = p; } it.ex = ex.id; it.u = slotUnit(ex.id); refill(it); persist({ ex: ex.id }); closeSheet(); touch(); } })}>${I.swap}<div><div>Swap exercise</div><div class="d">Suggestions that keep the same movement${it.planned ? '. Planned: ' + exName(it.planned) : ''}</div></div></button>
+    <button class="opt" id="opt-swap" onClick=${() => openSheet({ type: 'swap', ex: it.ex, title: 'Swap exercise', onPick: ex => { const was = it.ex; if (it.slot || a.routineId) { const p = it.planned || it.ex; if (ex.id === p) delete it.planned; else it.planned = p; } it.ex = ex.id; it.u = slotUnit(ex.id); refill(it); closeSheet(); touch(); askSwapScope(a, it, was); } })}>${I.swap}<div><div>Swap exercise</div><div class="d">Suggestions that keep the same movement${it.planned ? '. Planned: ' + exName(it.planned) : ''}</div></div></button>
     <button class="opt" onClick=${() => openSheet({ type: 'group', current: it.group, dayName: a.name, extra: alsoBox, onPick: g => { it.group = g; applyRange(it.target, g); refill(it); persist({ group: g, ...(g in RANGE_REPS ? { reps: RANGE_REPS[g] } : {}) }); closeSheet(); touch(); } })}>${I.layers}<div><div>Rep range: ${it.group ? (RANGE_NAME[it.group] || it.group) : 'none'}</div><div class="d">Each range keeps its own history</div></div></button>
     <button class="opt" onClick=${() => openSheet({ type: 'exRest', ex: it.ex })}>${I.timer}<div><div>Rest timer: ${exR != null ? (exR ? clock(exR) : 'off') : 'default'}</div><div class="d">A rest time just for this exercise</div></div></button>
     ${['bodyweight'].includes(exKind(it.ex)) || isMeasured(exKind(it.ex)) ? null : html`<button class="opt" id="opt-jump" onClick=${() => openSheet({ type: 'exJump', ex: it.ex, u0: u })}>${I.up}<div><div>Weight jump: +${fmt(jumpFor(it.ex, u))} ${u}${(S.meta.exJump || {})[it.ex] ? '' : ' (default)'}</div><div class="d">How much to add when every set hits the top of the range</div></div></button>`}
@@ -4645,6 +4664,7 @@ function SheetHost({ sheet }) {
     case 'calendar': return html`<${CalendarSheet}/>`;
     case 'addons': return html`<${AddonsSheet}/>`;
     case 'aboutYou': return html`<${AboutYouSheet}/>`;
+    case 'swapScope': return html`<${Sheet} label=${sheet.title}><h2>${sheet.title}</h2><p class="note">${sheet.sub}</p><div class="stack" style="margin-top:10px">${sheet.acts.map(([id, l, d, fn]) => html`<button key=${id} id=${id} class="opt" onClick=${fn}><div style="flex:1"><div>${l}</div>${d ? html`<div class="d">${d}</div>` : null}</div></button>`)}</div><//>`;
     case 'planMore': return html`<${Sheet} label=${sheet.title}><h2>${sheet.title}</h2><div class="stack" style="margin-top:10px">${sheet.acts.map(([id, l, d, fn, danger]) => html`<button key=${id} id=${id} class=${'opt' + (danger ? ' danger' : '')} onClick=${fn}><div style="flex:1"><div>${l}</div>${d ? html`<div class="d">${d}</div>` : null}</div></button>`)}<button class="btn wide" onClick=${closeSheet}>Cancel</button></div><//>`;
     case 'schedule': return html`<${Sheet} label="Your schedule"><${PlanWeekCard}/><button class="btn wide" style="margin-top:10px" onClick=${closeSheet}>Done</button><//>`;
     case 'exJump': return html`<${ExJumpSheet} ...${sheet}/>`;

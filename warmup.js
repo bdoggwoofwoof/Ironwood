@@ -20,6 +20,13 @@ function wuClear(it, x) { x.done = false; x.r = ''; touch(); S.rerender(); }
 function wuRemove(it, x) { it.wu = (it.wu || []).filter(y => y !== x); touch(); S.rerender(); }
 function WarmRow({ it, x, k, u }) {
   const ref = useRef(null); const drag = useRef(null); const done = wuDone(x);
+  const [ne, setNe] = useState(false); const noteRef = useRef(null);   /* Dec 5 (Newt): a note per warm-up, like working sets */
+  useEffect(() => { if (ne && noteRef.current) noteRef.current.focus(); }, [ne]);
+  const noteCell = ne
+    ? html`<input ref=${noteRef} id=${'wun-n-' + x.id} class="note" type="text" autocomplete="off" translate=${false} value=${x.n || ''} placeholder="Note" aria-label=${'Warm-up ' + (k + 1) + ' note'}
+        onInput=${e => { x.n = e.target.value; touch(); }} onBlur=${() => setNe(false)} onKeyDown=${enterBlur}/>`
+    : x.n ? html`<button class="note-txt" translate=${false} aria-label=${'Edit note for warm-up ' + (k + 1)} onClick=${() => setNe(true)}>${x.n}</button>`
+    : html`<button class="note-add" id=${'wun-add-' + x.id} aria-label=${'Add a note to warm-up ' + (k + 1)} onClick=${() => setNe(true)}>${I.note}</button>`;
   const setX = (v, anim) => { const el = ref.current; if (!el) return; el.style.transition = anim ? 'transform .18s ease-out' : 'none'; el.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
   const down = e => { if (e.pointerType === 'mouse' && e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0 }; };
   const move = e => { const d = drag.current; if (!d || d.id !== e.pointerId) return; const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -35,7 +42,7 @@ function WarmRow({ it, x, k, u }) {
     <button type="button" class="n wu-lbl" id=${'wun-' + x.id} aria-label=${'Warm-up ' + (k + 1) + (done ? ', logged' : '') + '. Actions'} onClick=${() => openSheet({ type: 'wuActs', it, x })}>W</button>
     <input id=${'wuw-' + x.id} type="text" inputmode="decimal" autocomplete="off" value=${x.w} placeholder=${x.gw || '–'} aria-label=${'Warm-up ' + (k + 1) + ' ' + u} onFocus=${selAll} onInput=${e => { x.w = e.target.value; touch(); }} onKeyDown=${enterBlur}/>
     <input id=${'wur-' + x.id} type="text" inputmode="numeric" autocomplete="off" value=${x.r} placeholder=${x.gr || '–'} aria-label=${'Warm-up ' + (k + 1) + ' reps'} onFocus=${selAll} onInput=${e => { x.r = e.target.value; x.done = Math.round(num(x.r)) >= 1; touch(); }} onChange=${() => S.rerender()} onKeyDown=${enterBlur}/>
-    <div class="last-note"></div></div>`;
+    <div class="last-note">${noteCell}</div></div>`;
 }
 function WarmRows({ it }) {
   const rows = it.wu || []; if (!rows.length) return null; const u = it.u || U();
@@ -50,4 +57,4 @@ function WuActsSheet({ it, x }) {
       <button class="btn wide" onClick=${closeSheet}>Cancel</button></div><//>`;
 }
 /* For history: "Warm-up 95 × 10, 135 × 5" */
-const wuText = (wu, u) => (wu || []).map(x => fmt(x.w) + ' × ' + x.r).join(', ') + (u ? ' ' + u : '');
+const wuText = (wu, u) => (wu || []).map(x => fmt(x.w) + ' × ' + x.r + (x.n ? ' (' + x.n + ')' : '')).join(', ') + (u ? ' ' + u : '');

@@ -1630,7 +1630,7 @@ const EX_CUES = {
 BUILTIN_ROUTINES.forEach(r => r.days.forEach(d => d.items.forEach(it => { if (!it.note && EX_CUES[it.ex]) it.note = EX_CUES[it.ex]; })));
 
 /* ============ Store ============ */
-const DEFAULT_SETTINGS = { unit: 'lb', bar: 45, inc: 5, goal: 4, rest: 120, restSS: 45, ssMode: 'each', autoRest: true, askRir: true, warmups: true, beep: true, countdown: true, excuse: true, bgAudio: false };
+const DEFAULT_SETTINGS = { planAsk: 'finish', unit: 'lb', bar: 45, inc: 5, goal: 4, rest: 120, restSS: 45, ssMode: 'each', autoRest: true, askRir: true, warmups: true, beep: true, countdown: true, excuse: true, bgAudio: false };
 const emptyMeta = () => ({ settings: { ...DEFAULT_SETTINGS }, exercises: {}, routines: {}, exUnit: {}, exRest: {}, exCat: {}, bw: [], dayMarks: {}, challenges: {}, timers: [], deleted: [], hidden: [], updatedAt: 0 });
 function normalizeMeta(m) {
   const e = emptyMeta(); m = m ? clone(m) : {};
@@ -2354,7 +2354,7 @@ let SUPPRESS = 0;
 const SW = { open: null };
 
 /* ---------- workout actions ---------- */
-function touch(delay = 2500) { if (!S.active) return; S.active.updatedAt = Date.now(); schedule('active', delay); S.rerender(); }
+function touch(delay = 2500) { if (!S.active) return; S.active.updatedAt = Date.now(); schedule('active', delay); S.rerender(); if (typeof planAskSoon === 'function') planAskSoon(); }
 function startWorkout(routine, day0) {
   const day = typeof focusDay === 'function' ? focusDay(routine, day0) : day0;
   if (S.active) { openSheet({ type: 'confirm', title: 'Workout in progress', body: 'Finish or discard the current workout before starting another.', ok: 'Go to workout', onOk: () => { closeSheet(); UI.setTab('train'); } }); return; }
@@ -2362,7 +2362,7 @@ function startWorkout(routine, day0) {
   PREFILL_CTX = { rid: routine ? routine.id : null, did: day ? day.id : null };
   S.active = { dlSync: 1, id: uid('s'), routineId: routine ? routine.id : null, routineName: routine ? routine.name : '', dayId: day ? day.id : null, name: day ? day.name : 'Workout', startedAt: Date.now(), updatedAt: Date.now(), items: day ? day.items.map((x, i, arr) => makeSlot(x, arr.slice(0, i).filter(y => y.ex === x.ex && (y.group || '') === (x.group || '')).length)) : [] };
   if (day) day.items.forEach((x, i) => { if (x.dl && S.active.items[i] && typeof presetDrops === 'function') presetDrops(S.active.items[i], x.dl, S.active.items[i].u || U()); });
-  applyBusy(S.active); pickCalib(S.active);
+  applyBusy(S.active); pickCalib(S.active); if (typeof setPlanBase === 'function') setPlanBase(S.active);
   if (day && day.timer) S.active.timer = clone(day.timer);
   if (day && day.fight) S.active.fight = clone(day.fight);
   touch(500); UI.setView(null); UI.setTab('train'); scrollTo(0, 0);
@@ -2460,7 +2460,7 @@ function finishWorkout(opts = {}) {
     return;
   }
   const items = a.items.map(it => ({ ex: it.ex, ...((it.wu || []).some(wuDone) ? { wu: it.wu.filter(wuDone).map(x => ({ w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r || x.gr)), ...(x.n && x.n.trim() ? { n: x.n.trim() } : {}) })).filter(x => x.r >= 1) } : {}), ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
-    sets: it.sets.filter(isDone).map(x => { const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
+    sets: it.sets.filter(isDone).map(x => { const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.m) o.m = x.m; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
   if (!items.length) { commit(st => { st.active = null; st.rest = null; }, 'active', 300); return; }
   const now = Date.now(); const ended = opts.endedAt && opts.endedAt > a.startedAt ? opts.endedAt : now;
   const session = { id: a.id, routineId: a.routineId, routineName: a.routineName, dayId: a.dayId, name: a.name, startedAt: a.startedAt, endedAt: ended, updatedAt: now, items, prs: [] };
@@ -3722,6 +3722,9 @@ function ProfileScreen({ view }) {
   if (view && view.type === 'advanced') return html`<div class="stack" style="gap:12px" id="profile-advanced">
     <div class="section-h" style="margin-top:6px"><h2>Weight jumps</h2></div>
     <div class="card stack" style="gap:14px"><${ProgressionSettings} set=${set}/></div>
+    <div class="section-h"><h2>Plan changes</h2></div>
+    <div class="card stack" style="gap:8px"><div><span class="lbl">When you change a workout from a plan, ask whether to change the plan too</span><div class="seg wide" id="set-planAsk">${PLAN_ASK.map(([k, l]) => html`<button key=${k} class=${planAsk() === k ? 'on' : ''} aria-pressed=${planAsk() === k} onClick=${() => set('planAsk', k)}>${l}</button>`)}</div></div>
+      <p class="small muted">Swaps, added or removed exercises, added or deleted sets, rep ranges, supersets and order. Never keeps every change to the workout it's made in.</p></div>
     <div class="section-h"><h2>Rest timer</h2></div>
     <div class="card stack" style="gap:12px">
       <div><span class="lbl">Superset rest starts after</span><div class="seg wide">${[['each', 'Each exercise'], ['round', 'The full round']].map(([k, l]) => html`<button key=${k} class=${st.ssMode === k ? 'on' : ''} onClick=${() => set('ssMode', k)}>${l}</button>`)}</div></div>
@@ -3774,7 +3777,7 @@ function ProfileScreen({ view }) {
     <div class="section-h" style="margin-top:12px"><h2>Help</h2></div>
     <div class="card stack" style="gap:8px"><button class="btn wide" id="profile-tour" onClick=${() => startTour('full')}>Take the full tour</button><button class="btn wide" onClick=${() => openSheet({ type: 'feedback' })}>Send feedback</button></div>
     <div class="section-h"><h2>About</h2></div>
-    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version 1210e82</p></div>
+    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version 0809682</p></div>
     ${typeof TIP_URL !== 'undefined' && TIP_URL && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? html`<div class="card stack tip-card-support" id="tip-card"><div style="font-weight:700">Enjoying Ironwood?</div><p class="note">It’s free, with no ads or accounts. If it helps your training, you can buy me a coffee, once or monthly.</p><a class="btn primary wide" id="tip-link" href=${TIP_URL} target="_blank" rel="noopener">☕ Buy me a coffee</a></div>` : null}
   </div>`;
 }
@@ -4417,34 +4420,14 @@ function BWSheet() {
 }
 /* The first exercise can't be in a superset with the one above it */
 const ssTop = items => { if (items && items[0] && items[0].ss) items[0].ss = false; };
-/* Dec 5 (Newt): after swapping an exercise in a workout from a plan, ask whether it's just for this workout or the plan
-   too, from next time. Changing the plan writes your copy of it (a library plan becomes your edited version, as Edit does). */
-function planSlotOf(a, it) {
-  const r = a && a.routineId && getRoutine(a.routineId); if (!r || !it.slot) return null;
-  for (const d of r.days) { const x = d.items.find(i => i.id === it.slot); if (x) return { r, d, x }; } return null;
-}
-function setPlanSlotEx(a, it, exId) {
-  const id = a.routineId; const base = getRoutine(id); if (!base) return false; let ok = false;
-  commit(st => { const r = st.meta.routines[id] ? st.meta.routines[id] : (st.meta.routines[id] = libBase(id) ? { ...clone(base), source: 'mine', base: id, createdAt: Date.now() } : clone(base));
-    for (const d of r.days) { const x = d.items.find(i => i.id === it.slot); if (x) { x.ex = exId; ok = true; break; } } }, 'meta');
-  return ok;
-}
-function askSwapScope(a, it, was) {
-  const ps = planSlotOf(a, it); if (!ps || ps.x.ex === it.ex) return;
-  const dayName = ps.r.days.length > 1 ? ' · ' + ps.d.name : '';
-  openSheet({ type: 'swapScope', title: 'Swapped to ' + exName(it.ex), sub: exName(ps.x.ex) + ' is in ' + ps.r.name + dayName + '.', acts: [
-    ['sw-today', 'Just this workout', 'Next time ' + ps.r.name + ' has ' + exName(ps.x.ex) + ' again.', () => closeSheet()],
-    ['sw-plan', 'Change the plan too', 'From next time ' + ps.r.name + dayName + ' has ' + exName(it.ex) + '. Logged workouts stay as they were.', () => { if (setPlanSlotEx(a, it, it.ex)) { delete it.planned; touch(); showToast({ kind: 'info', text: ps.r.name + ' updated' }); } closeSheet(); }]] });
-}
 function SlotSheet({ it }) {
   const a = S.active; const rs = routineSlot(a, it); const idx = a.items.indexOf(it); const u = it.u || U();
-  const alsoBox = rs ? html`<label class="toggle" style="margin:8px 0"><input type="checkbox" id="also-routine" checked=${ALSO.v} onChange=${e => { ALSO.v = e.target.checked; S.rerender(); }}/>Also change it in ${a.routineName}</label>`
-    : a.routineId && getRoutine(a.routineId) && getRoutine(a.routineId).source === 'builtin' ? html`<p class="note" style="margin:8px 0">This change applies to today. Edit the plan to make it permanent.</p>` : null;
-  const persist = patch => { if (rs && ALSO.v) commit(x => { Object.assign(rs, patch); }, 'meta'); };
+  /* Dec 5: plan changes are asked about (planchg.js) instead of a per-sheet "Also change it in the plan" box */
+  const alsoBox = a.base && typeof planAsk === 'function' ? html`<p class="note" id="slot-plan-note" style="margin:8px 0">Changes here are for this workout. ${planAsk() === 'never' ? 'To change ' + a.routineName + ', edit the plan.' : 'Ironwood asks ' + (planAsk() === 'each' ? 'after each change' : 'when you finish') + ' whether to change ' + a.routineName + ' too.'}</p>` : null;
   const exR = S.meta.exRest[it.ex];
   return html`<${Sheet} label="Exercise options"><h2>${exName(it.ex)}</h2>${getEx(it.ex).how ? html`<p class="note" id="slot-how" style="margin-bottom:8px">${getEx(it.ex).how}</p>` : null}
-    <button class="opt" id="opt-swap" onClick=${() => openSheet({ type: 'swap', ex: it.ex, title: 'Swap exercise', onPick: ex => { const was = it.ex; if (it.slot || a.routineId) { const p = it.planned || it.ex; if (ex.id === p) delete it.planned; else it.planned = p; } it.ex = ex.id; it.u = slotUnit(ex.id); refill(it); closeSheet(); touch(); askSwapScope(a, it, was); } })}>${I.swap}<div><div>Swap exercise</div><div class="d">Suggestions that keep the same movement${it.planned ? '. Planned: ' + exName(it.planned) : ''}</div></div></button>
-    <button class="opt" onClick=${() => openSheet({ type: 'group', current: it.group, dayName: a.name, extra: alsoBox, onPick: g => { it.group = g; applyRange(it.target, g); refill(it); persist({ group: g, ...(g in RANGE_REPS ? { reps: RANGE_REPS[g] } : {}) }); closeSheet(); touch(); } })}>${I.layers}<div><div>Rep range: ${it.group ? (RANGE_NAME[it.group] || it.group) : 'none'}</div><div class="d">Each range keeps its own history</div></div></button>
+    <button class="opt" id="opt-swap" onClick=${() => openSheet({ type: 'swap', ex: it.ex, title: 'Swap exercise', onPick: ex => { if (it.slot || a.routineId) { const p = it.planned || it.ex; if (ex.id === p) delete it.planned; else it.planned = p; } it.ex = ex.id; it.u = slotUnit(ex.id); refill(it); closeSheet(); touch(); } })}>${I.swap}<div><div>Swap exercise</div><div class="d">Suggestions that keep the same movement${it.planned ? '. Planned: ' + exName(it.planned) : ''}</div></div></button>
+    <button class="opt" onClick=${() => openSheet({ type: 'group', current: it.group, dayName: a.name, extra: alsoBox, onPick: g => { it.group = g; applyRange(it.target, g); refill(it); closeSheet(); touch(); } })}>${I.layers}<div><div>Rep range: ${it.group ? (RANGE_NAME[it.group] || it.group) : 'none'}</div><div class="d">Each range keeps its own history</div></div></button>
     <button class="opt" onClick=${() => openSheet({ type: 'exRest', ex: it.ex })}>${I.timer}<div><div>Rest timer: ${exR != null ? (exR ? clock(exR) : 'off') : 'default'}</div><div class="d">A rest time just for this exercise</div></div></button>
     ${['bodyweight'].includes(exKind(it.ex)) || isMeasured(exKind(it.ex)) ? null : html`<button class="opt" id="opt-jump" onClick=${() => openSheet({ type: 'exJump', ex: it.ex, u0: u })}>${I.up}<div><div>Weight jump: +${fmt(jumpFor(it.ex, u))} ${u}${(S.meta.exJump || {})[it.ex] ? '' : ' (default)'}</div><div class="d">How much to add when every set hits the top of the range</div></div></button>`}
     ${isMeasured(exKind(it.ex)) ? null : html`<button class="opt" id="opt-machines" onClick=${() => openSheet({ type: 'machines', ex: it.ex, itId: it.id })}>${I.edit}<div><div>Machines${machinesOf(it.ex).length ? ': ' + machinesOf(it.ex).join(', ') : ''}</div><div class="d">Different weights on different machines? Name them and switch mid-lift.</div></div></button>`}
@@ -4463,7 +4446,7 @@ function FinishSheet() {
   const open = a.items.reduce((n, it) => n + it.sets.filter(x => !isDone(x)).length, 0);
   return html`<${Sheet} label="Finish workout"><h2>${done ? 'Finish workout?' : 'No sets logged yet'}</h2>
     <p class="note" style="margin-bottom:14px">${done ? done + ' set' + (done === 1 ? '' : 's') + ' will be saved.' + (open ? ' ' + open + ' set' + (open === 1 ? '' : 's') + ' you didn’t log will be left out.' : '') : a.run ? 'Nothing logged yet. Tap ✓ on the parts of the run you did.' : 'Type reps for the sets you did, or swipe them right to log them as shown.'}</p>
-    <div class="stack">${done ? html`<button class="btn primary wide" onClick=${() => { closeSheet(); finishWorkout(); }}>Save workout</button>` : null}
+    <div class="stack">${done ? html`<button class="btn primary wide" id="finish-save" onClick=${() => finishWithPlanAsk()}>Save workout</button>` : null}
       <button class="btn wide" onClick=${closeSheet}>Keep going</button>
       <button class="btn text danger wide" id="finish-discard" onClick=${() => done ? openSheet({ type: 'confirm', title: 'Discard this workout?', body: done + ' logged set' + (done === 1 ? '' : 's') + ' will be lost. Nothing from this session will be saved.', ok: 'Discard', danger: true, onOk: discardWorkout }) : discardWorkout()}>Discard workout</button></div><//>`;
 }
@@ -4664,7 +4647,7 @@ function SheetHost({ sheet }) {
     case 'calendar': return html`<${CalendarSheet}/>`;
     case 'addons': return html`<${AddonsSheet}/>`;
     case 'aboutYou': return html`<${AboutYouSheet}/>`;
-    case 'swapScope': return html`<${Sheet} label=${sheet.title}><h2>${sheet.title}</h2><p class="note">${sheet.sub}</p><div class="stack" style="margin-top:10px">${sheet.acts.map(([id, l, d, fn]) => html`<button key=${id} id=${id} class="opt" onClick=${fn}><div style="flex:1"><div>${l}</div>${d ? html`<div class="d">${d}</div>` : null}</div></button>`)}</div><//>`;
+    case 'planChg': return html`<${PlanChgSheet} when=${sheet.when}/>`;
     case 'planMore': return html`<${Sheet} label=${sheet.title}><h2>${sheet.title}</h2><div class="stack" style="margin-top:10px">${sheet.acts.map(([id, l, d, fn, danger]) => html`<button key=${id} id=${id} class=${'opt' + (danger ? ' danger' : '')} onClick=${fn}><div style="flex:1"><div>${l}</div>${d ? html`<div class="d">${d}</div>` : null}</div></button>`)}<button class="btn wide" onClick=${closeSheet}>Cancel</button></div><//>`;
     case 'schedule': return html`<${Sheet} label="Your schedule"><${PlanWeekCard}/><button class="btn wide" style="margin-top:10px" onClick=${closeSheet}>Done</button><//>`;
     case 'exJump': return html`<${ExJumpSheet} ...${sheet}/>`;
@@ -7543,13 +7526,20 @@ function progPlan(it, kind, u, occ) {
 }
 /* Prefill for a lifting slot: weights from last time with the plan applied, reps aimed at the target */
 function refillLift(it, occ) {
-  const prev = lastEntryOcc(it.ex, it.group || '', occ);
+  let prev = lastEntryOcc(it.ex, it.group || '', occ);
+  /* Dec 5 (Newt): on a named machine, targets start from last time on that machine. No history on it but some on another
+     machine: a first time on this one (weights blank). No machine history at all (older workouts): any last time. */
+  const mp = it.mach && typeof machinePrev === 'function' ? machinePrev(it.ex, it.mach, U()) : null;
+  if (mp) prev = { ...(prev || { note: '' }), sets: mp.sets, t: mp.t, scoped: false };
+  else if (it.mach && typeof machineUsed === 'function' && machineUsed(it.ex)) prev = null;
   const kind = exKind(it.ex); const u = it.u || U();
+  /* a set already done keeps the Last numbers it was done against */
+  if (it.prev && typeof prevSetText === 'function') it.sets.forEach((x, j) => { if (isDone(x) && x.pv === undefined) x.pv = prevSetText(it, j, kind); });
   const fine = fineFor(u);
   const rw = v => u === U() ? r05(v) : roundToInc(conv(v, U(), u), unitInc(u));
   it.prev = prev ? prev.sets.map(x => ({ w: rw(+x.w || 0), r: x.r })) : null;
   it.prevNote = prev ? prev.note : ''; it.prevT = prev ? prev.t : 0;
-  it.prevWhere = prev && prev.scoped ? 'in this workout' : prev && typeof prefillCtx === 'function' && prefillCtx() ? 'in any workout' : '';
+  it.prevWhere = it.mach ? 'on ' + it.mach : prev && prev.scoped ? 'in this workout' : prev && typeof prefillCtx === 'function' && prefillCtx() ? 'in any workout' : '';
   const P = prev ? progPlan(it, kind, u, occ) : { mode: 'hold' };
   it.bump = P.mode === 'bump'; it.prog = P.mode !== 'hold' ? { mode: P.mode, msg: P.msg, src: P.src || null, rule: !!P.rule } : null;
   const top = repTop(it.target.reps), low = repBottom(it.target.reps) || top;
@@ -7591,7 +7581,10 @@ function refillLift(it, occ) {
   it.sets.forEach((x, j) => {
     if (!x.id) x.id = uid('t');
     if (isDone(x)) { prevT = Math.round(num(x.r)) || prevT; return; }
-    const p = it.prev ? (it.prev[j] || it.prev[it.prev.length - 1]) : null;
+    /* switching machine mid-lift: the sets left start from that machine's first set last time */
+    const jj0 = it.mach ? it.sets.slice(0, j).filter(y => !isDone(y)).length : j;
+    const p = it.prev ? (it.prev[jj0] || it.prev[it.prev.length - 1]) : null;
+    if (it.mach && it.sets.some(isDone)) x.pv = p ? (kind === 'bodyweight' && !(+p.w) ? p.r + ' reps' : fmt(+p.w || 0) + ' × ' + p.r) : '';
     if (!p) { x.gw = ''; x.gr = low ? String(low) : ''; return; }
     let wv = +p.w || 0;
     if (fitW) wv = fitW;
@@ -7611,7 +7604,7 @@ function refillLift(it, occ) {
     if (top && P.mode !== 'push' && P.mode !== 'reps') { g = Math.min(g, prevT); if (!newW) g = Math.max(g, Math.min(pr, top)); g = Math.max(g, Math.min(low || 1, prevT)); }
     x.gr = String(g); prevT = g;
   });
-  if (it.mach && typeof applyMachine === 'function') applyMachine(it, it.mach, true);
+  it.sets.forEach(x => { if (isDone(x)) return; if (!(it.mach && it.sets.some(isDone))) delete x.pv; if (it.mach) x.m = it.mach; else delete x.m; });
 }
 /* "Last · Mon, Oct 19: 140 × 5, 5, 4 · 135 × 8" */
 function lastLine(it) {
@@ -11266,6 +11259,106 @@ function WuActsSheet({ it, x }) {
 }
 /* For history: "Warm-up 95 × 10, 135 × 5" */
 const wuText = (wu, u) => (wu || []).map(x => fmt(x.w) + ' × ' + x.r + (x.n ? ' (' + x.n + ')' : '')).join(', ') + (u ? ' ' + u : '');
+/* ============ Plan changes from a workout (Dec 5, Newt) ============
+   "make the change thing for any structural change but also somehow give an option for it to not be asked everytime,
+   perhaps only ask when the workout is finished" · "structural changes include deleting sets".
+   A workout started from a plan remembers how it started (a.base). Structural changes made during it are found by
+   comparing the workout with that start: a swapped exercise, an added or removed exercise, added or deleted sets, a new
+   rep range, a superset linked or unlinked, and a new exercise order. Warm-ups, weights, reps and notes are not
+   structural. Ironwood then asks whether each change is just for this workout or for the plan too, from next time.
+   settings.planAsk: 'finish' (default: once, when you save the workout), 'each' (right after each change), 'never'
+   (changes stay in this workout). Changing a library plan makes your edited copy of it, as Edit does.
+   a.keep = changes you kept to this workout, so they aren't asked about again. */
+const PLAN_ASK = [['finish', 'When I finish'], ['each', 'After each change'], ['never', 'Never']];
+const planAsk = () => { const v = S.meta.settings.planAsk; return PLAN_ASK.some(o => o[0] === v) ? v : 'finish'; };
+const baseOf = it => ({ id: it.id, slot: it.slot || null, ex: it.ex, n: it.sets.length, group: it.group || '', ss: !!it.ss });
+function setPlanBase(a) { if (a && a.routineId && getRoutine(a.routineId)) { a.base = a.items.map(baseOf); a.keep = []; } }
+function planOfWorkout(a) { return a && a.base && a.routineId ? getRoutine(a.routineId) : null; }
+function planDayName(a) { const r = planOfWorkout(a); if (!r) return ''; const d = r.days.find(x => x.id === a.dayId); return r.name + (r.days.length > 1 && d ? ' · ' + d.name : ''); }
+const setsTxt = n => n + ' set' + (n === 1 ? '' : 's');
+/* The changes since the workout started, each { k, text, kind, id } */
+function planChanges(a) {
+  if (!planOfWorkout(a) || isMeasuredWorkout(a)) return [];
+  const out = []; const now = new Map(a.items.map(it => [it.id, it])); const was = new Map(a.base.map(b => [b.id, b]));
+  for (const b of a.base) if (!now.has(b.id) && b.slot) out.push({ k: 'rm:' + b.id, kind: 'rm', id: b.id, text: 'Remove ' + exName(b.ex) });
+  a.items.forEach((it, i) => {
+    const b = was.get(it.id);
+    if (!b || !b.slot) { if (!b) out.push({ k: 'add:' + it.id, kind: 'add', id: it.id, text: 'Add ' + exName(it.ex) + ' (' + setsTxt(it.sets.length) + ')' }); return; }
+    if (it.ex !== b.ex) out.push({ k: 'ex:' + it.id + ':' + it.ex, kind: 'ex', id: it.id, text: 'Swap ' + exName(b.ex) + ' for ' + exName(it.ex) });
+    if (it.sets.length !== b.n) out.push({ k: 'n:' + it.id + ':' + it.sets.length, kind: 'n', id: it.id, text: exName(it.ex) + ': ' + setsTxt(it.sets.length) + ' instead of ' + b.n });
+    if ((it.group || '') !== b.group) out.push({ k: 'g:' + it.id + ':' + (it.group || ''), kind: 'g', id: it.id, text: exName(it.ex) + ': ' + (it.group ? (RANGE_NAME[it.group] || it.group) : 'no') + ' rep range' + (b.group ? ' instead of ' + (RANGE_NAME[b.group] || b.group) : '') });
+    if (!!it.ss !== b.ss && i > 0) out.push({ k: 'ss:' + it.id + ':' + (+!!it.ss), kind: 'ss', id: it.id, text: it.ss ? 'Superset ' + exName(it.ex) + ' with ' + exName(a.items[i - 1].ex) : exName(it.ex) + ' on its own, not in a superset' });
+  });
+  const order = a.items.filter(it => was.has(it.id) && was.get(it.id).slot).map(it => it.id);
+  const order0 = a.base.filter(b => b.slot && now.has(b.id)).map(b => b.id);
+  if (order.join() !== order0.join()) out.push({ k: 'ord:' + order.join(), kind: 'ord', text: 'New exercise order' });
+  const keep = new Set(a.keep || []); return out.filter(c => !keep.has(c.k));
+}
+const isMeasuredWorkout = a => !!(a.run || a.fight || a.timer);
+/* Write the chosen changes into the plan, then move the workout's start point so they aren't asked about again */
+function applyPlanChanges(a, picks) {
+  const id = a.routineId; const src = getRoutine(id); if (!src || !picks.length) return;
+  commit(st => {
+    const r = st.meta.routines[id] ? st.meta.routines[id] : (st.meta.routines[id] = libBase(id) ? { ...clone(src), source: 'mine', base: id, createdAt: Date.now() } : clone(src));
+    const day = r.days.find(d => d.id === a.dayId) || r.days.find(d => d.items.some(x => a.base.some(b => b.slot === x.id))); if (!day) return;
+    const find = slot => day.items.find(x => x.id === slot);
+    for (const c of picks) {
+      const it = c.id ? a.items.find(x => x.id === c.id) : null; const b = c.id ? a.base.find(x => x.id === c.id) : null;
+      if (c.kind === 'rm') { const slot = b && b.slot; day.items = day.items.filter(x => x.id !== slot); a.base = a.base.filter(x => x.id !== c.id); }
+      else if (c.kind === 'add' && it) {
+        const nid = uid('ri'); const k = a.items.indexOf(it); let at = 0;
+        for (let j = k - 1; j >= 0; j--) { const s = a.items[j].slot; const p = s ? day.items.findIndex(x => x.id === s) : -1; if (p >= 0) { at = p + 1; break; } }
+        day.items.splice(at, 0, { id: nid, ex: it.ex, sets: it.sets.length, reps: (it.target && it.target.reps) || '', group: it.group || '', ss: !!it.ss && at > 0, note: '' });
+        it.slot = nid; a.base.splice(Math.min(k, a.base.length), 0, baseOf(it));
+      } else if (it && b && b.slot && find(b.slot)) {
+        const x = find(b.slot);
+        if (c.kind === 'ex') { x.ex = it.ex; b.ex = it.ex; delete it.planned; }
+        if (c.kind === 'n') { x.sets = Math.max(1, (+x.sets || b.n) + it.sets.length - b.n); b.n = it.sets.length; }
+        if (c.kind === 'g') { x.group = it.group || ''; if (it.group in RANGE_REPS) x.reps = RANGE_REPS[it.group]; b.group = it.group || ''; }
+        if (c.kind === 'ss') { x.ss = !!it.ss; b.ss = !!it.ss; }
+      }
+      if (c.kind === 'ord') {
+        const slots = a.items.map(t => { const bb = a.base.find(y => y.id === t.id); return bb && bb.slot; }).filter(s => s && find(s));
+        const pos = day.items.map((x, j) => slots.includes(x.id) ? j : -1).filter(j => j >= 0); const moved = slots.map(find);
+        pos.forEach((p, j) => { day.items[p] = moved[j]; });
+        const ids = a.items.map(t => t.id); a.base.sort((p, q) => ids.indexOf(p.id) - ids.indexOf(q.id));
+      }
+    }
+    if (day.items[0]) day.items[0].ss = false;
+  }, 'meta');
+  touch();
+}
+function keepPlanChanges(a, list) { a.keep = [...(a.keep || []), ...list.map(c => c.k)]; touch(); }
+/* After each change (settings.planAsk 'each'): ask once things settle (no sheet open, not typing) */
+let PLAN_ASK_T = 0;
+function planAskSoon() {
+  clearTimeout(PLAN_ASK_T); const a = S.active; if (!a || !a.base || planAsk() !== 'each') return;
+  PLAN_ASK_T = setTimeout(() => {
+    const ae = document.activeElement; if (SHEET_H.open || (ae && /INPUT|TEXTAREA/.test(ae.tagName)) || S.active !== a) return;
+    const ch = planChanges(a); if (ch.length) openSheet({ type: 'planChg', when: 'each' });
+  }, 700);
+}
+/* When you save the workout (settings.planAsk 'finish'): ask first, then save */
+function finishWithPlanAsk() {
+  const a = S.active; const ch = a && a.base && planAsk() === 'finish' ? planChanges(a) : [];
+  if (ch.length) { openSheet({ type: 'planChg', when: 'finish' }); return; }
+  closeSheet(); finishWorkout();
+}
+function PlanChgSheet({ when }) {
+  const a = S.active; const ch = a ? planChanges(a) : []; const [off, setOff] = useState({}); const [, re] = useState(0);
+  const done = () => { if (when === 'finish') { closeSheet(); finishWorkout(); } else closeSheet(); };
+  if (!a || !ch.length) return html`<${Sheet} label="Plan changes"><p class="note">No changes to the plan.</p><button class="btn primary wide" onClick=${done}>${when === 'finish' ? 'Save workout' : 'Done'}</button><//>`;
+  const picks = ch.filter(c => !off[c.k]);
+  const mode = planAsk(); const setMode = v => { commit(x => { x.meta.settings.planAsk = v; }, 'meta', 600); re(n => n + 1); };
+  return html`<${Sheet} label="Change the plan too?"><h2>Change the plan too?</h2>
+    <p class="note">You changed this workout. Keep ${ch.length === 1 ? 'it' : 'them'} just for today, or update ${planDayName(a)} from next time. Logged workouts stay as they were.</p>
+    <div class="stack" id="plan-chg-list" style="gap:4px;margin:10px 0 12px">${ch.map(c => html`<label key=${c.k} class="toggle-row" for=${'pc-' + c.k}><span>${c.text}</span><input type="checkbox" id=${'pc-' + c.k} checked=${!off[c.k]} onChange=${e => setOff({ ...off, [c.k]: !e.target.checked })}/></label>`)}</div>
+    <div class="stack">
+      <button class="btn primary wide" id="pc-plan" disabled=${!picks.length} onClick=${() => { applyPlanChanges(a, picks); keepPlanChanges(a, ch.filter(c => off[c.k])); showToast({ kind: 'info', text: (planOfWorkout(a) || {}).name + ' updated' }); done(); }}>${picks.length === ch.length ? 'Update the plan' : 'Update the plan with ' + picks.length}</button>
+      <button class="btn wide" id="pc-today" onClick=${() => { keepPlanChanges(a, ch); done(); }}>Just this workout</button></div>
+    <div style="margin-top:14px"><span class="lbl">Ask about plan changes</span><div class="seg wide" id="pc-mode">${PLAN_ASK.map(([k, l]) => html`<button key=${k} class=${mode === k ? 'on' : ''} aria-pressed=${mode === k} onClick=${() => setMode(k)}>${l}</button>`)}</div>
+      ${mode === 'never' ? html`<p class="small muted" style="margin-top:6px">From now on, changes stay in the workout they're made in. Change this in More training settings.</p>` : null}</div><//>`;
+}
 
 const exSideOn = ex => !!(S.meta.exSide || {})[ex];
 function toggleSide(ex) {
@@ -11297,17 +11390,11 @@ function lastMachine(ex) {
   for (let i = list.length - 1; i >= 0; i--) for (const it of list[i].items || []) if (it.ex === ex) { const x = it.sets.slice().reverse().find(y => y.m && have.includes(y.m)); if (x) return x.m; }
   return have[0] || '';
 }
+/* Dec 5: switching machine re-fills the sets left from last time on that machine, with the usual targets to beat */
+const machineUsed = ex => { const have = machinesOf(ex); return sessionList().some(s => (S.active && s.id === S.active.id) ? false : (s.items || []).some(it => it.ex === ex && it.sets.some(x => x.m && have.includes(x.m)))); };
 function applyMachine(it, name, quiet) {
-  it.mach = name || ''; const u = it.u || U(); const pv = name ? machinePrev(it.ex, name, u) : null; const kind = exKind(it.ex);
-  if (name) { it.prevWhere = 'on ' + name; if (pv) { it.prev = pv.sets; it.prevT = pv.t; } }
-  const open = it.sets.filter(x => !isDone(x));
-  open.forEach((x, k) => {
-    x.m = name || undefined;
-    const p = pv ? (pv.sets[k] || pv.sets[pv.sets.length - 1]) : null;
-    x.pv = p ? (kind === 'bodyweight' && !p.w ? p.r + ' reps' : fmt(p.w) + ' × ' + p.r) : '';
-    if (p) { x.gw = p.w ? String(p.w) : ''; x.gr = String(p.r); } else if (name) { x.gw = ''; }
-  });
-  if (!quiet) { touch(); showToast({ kind: 'info', text: name ? (pv ? 'On ' + name + '. Weights from last time on it.' : 'On ' + name + '. First time on this machine.') : 'No machine' }); }
+  it.mach = name || ''; refill(it);
+  if (!quiet) { touch(); const pv = name ? machinePrev(it.ex, name, it.u || U()) : null; showToast({ kind: 'info', text: name ? (pv ? 'On ' + name + '. Weights from last time on it.' : 'On ' + name + (machineUsed(it.ex) ? '. First time on this machine.' : '.')) : 'No machine' }); }
 }
 function initMachine(it) { if (!machinesOf(it.ex).length) return; const m = lastMachine(it.ex); if (m) applyMachine(it, m, true); }
 function MachineRow({ it }) {

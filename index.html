@@ -1649,7 +1649,7 @@ function cleanSession(k, s) {
   if (!isFinite(t) || t <= 0) return null;
   const o = { ...s, id: typeof s.id === 'string' && s.id ? s.id : String(k), startedAt: +s.startedAt || t };
   if (!isFinite(+o.endedAt)) o.endedAt = o.startedAt;
-  o.items = (Array.isArray(s.items) ? s.items : []).filter(it => it && typeof it.ex === 'string').map(it => ({ ...it, ex: exIdNow(it.ex), ...(Array.isArray(it.wu) ? { wu: it.wu.filter(x => x && isFinite(+x.w) && +x.r >= 1).map(x => ({ w: +x.w, r: Math.round(+x.r) })) } : {}),
+  o.items = (Array.isArray(s.items) ? s.items : []).filter(it => it && typeof it.ex === 'string').map(it => ({ ...it, ex: exIdNow(it.ex), ...(Array.isArray(it.wu) ? { wu: it.wu.filter(x => x && isFinite(+x.w) && +x.r >= 1).map(x => ({ w: +x.w, r: Math.round(+x.r), ...(typeof x.n === 'string' && x.n.trim() ? { n: x.n.trim().slice(0, 300) } : {}) })) } : {}),
     sets: (Array.isArray(it.sets) ? it.sets : []).filter(x => x && typeof x === 'object' && isFinite(+x.w) && isFinite(+x.r)).map(x => { const o = { ...x, w: +x.w, r: Math.round(+x.r) }; if (o.dr) { o.dr = (Array.isArray(o.dr) ? o.dr : []).filter(d => d && isFinite(+d.w) && +d.r >= 1).map(d => ({ w: +d.w, r: Math.round(+d.r) })); if (!o.dr.length) delete o.dr; } return o; }) }));
   if (!Array.isArray(o.prs)) o.prs = [];
   return o;
@@ -2459,7 +2459,7 @@ function finishWorkout(opts = {}) {
     openSheet({ type: 'confirm', title: 'Finished a while ago?', body: 'The last set was logged at ' + when + '. Save the workout as ending then, so its time isn’t counted up to now?', ok: 'End at ' + when, onOk: () => { closeSheet(); finishWorkout({ endedAt: lastSet + 60000 }); }, alt: 'End now', onAlt: () => { closeSheet(); finishWorkout({ endedAt: Date.now() }); } });
     return;
   }
-  const items = a.items.map(it => ({ ex: it.ex, ...((it.wu || []).some(wuDone) ? { wu: it.wu.filter(wuDone).map(x => ({ w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r || x.gr)) })).filter(x => x.r >= 1) } : {}), ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
+  const items = a.items.map(it => ({ ex: it.ex, ...((it.wu || []).some(wuDone) ? { wu: it.wu.filter(wuDone).map(x => ({ w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r || x.gr)), ...(x.n && x.n.trim() ? { n: x.n.trim() } : {}) })).filter(x => x.r >= 1) } : {}), ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
     sets: it.sets.filter(isDone).map(x => { const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
   if (!items.length) { commit(st => { st.active = null; st.rest = null; }, 'active', 300); return; }
   const now = Date.now(); const ended = opts.endedAt && opts.endedAt > a.startedAt ? opts.endedAt : now;
@@ -3774,7 +3774,7 @@ function ProfileScreen({ view }) {
     <div class="section-h" style="margin-top:12px"><h2>Help</h2></div>
     <div class="card stack" style="gap:8px"><button class="btn wide" id="profile-tour" onClick=${() => startTour('full')}>Take the full tour</button><button class="btn wide" onClick=${() => openSheet({ type: 'feedback' })}>Send feedback</button></div>
     <div class="section-h"><h2>About</h2></div>
-    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version 955e97c</p></div>
+    <div class="card stack"><button class="btn" id="about-science" onClick=${() => UI.setView({ type: 'science' })}>How Ironwood works: features, limits and sources</button><a class="btn" href="privacy.html">Privacy policy</a><a class="btn" href="support.html">Help and support</a><p class="note">Ironwood keeps everything on this phone. No accounts, ads or tracking.</p><p class="small faint" id="app-version">Version fb00749</p></div>
     ${typeof TIP_URL !== 'undefined' && TIP_URL && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? html`<div class="card stack tip-card-support" id="tip-card"><div style="font-weight:700">Enjoying Ironwood?</div><p class="note">It’s free, with no ads or accounts. If it helps your training, you can buy me a coffee, once or monthly.</p><a class="btn primary wide" id="tip-link" href=${TIP_URL} target="_blank" rel="noopener">☕ Buy me a coffee</a></div>` : null}
   </div>`;
 }
@@ -11208,6 +11208,13 @@ function wuClear(it, x) { x.done = false; x.r = ''; touch(); S.rerender(); }
 function wuRemove(it, x) { it.wu = (it.wu || []).filter(y => y !== x); touch(); S.rerender(); }
 function WarmRow({ it, x, k, u }) {
   const ref = useRef(null); const drag = useRef(null); const done = wuDone(x);
+  const [ne, setNe] = useState(false); const noteRef = useRef(null);   /* Dec 5 (Newt): a note per warm-up, like working sets */
+  useEffect(() => { if (ne && noteRef.current) noteRef.current.focus(); }, [ne]);
+  const noteCell = ne
+    ? html`<input ref=${noteRef} id=${'wun-n-' + x.id} class="note" type="text" autocomplete="off" translate=${false} value=${x.n || ''} placeholder="Note" aria-label=${'Warm-up ' + (k + 1) + ' note'}
+        onInput=${e => { x.n = e.target.value; touch(); }} onBlur=${() => setNe(false)} onKeyDown=${enterBlur}/>`
+    : x.n ? html`<button class="note-txt" translate=${false} aria-label=${'Edit note for warm-up ' + (k + 1)} onClick=${() => setNe(true)}>${x.n}</button>`
+    : html`<button class="note-add" id=${'wun-add-' + x.id} aria-label=${'Add a note to warm-up ' + (k + 1)} onClick=${() => setNe(true)}>${I.note}</button>`;
   const setX = (v, anim) => { const el = ref.current; if (!el) return; el.style.transition = anim ? 'transform .18s ease-out' : 'none'; el.style.transform = v ? 'translateX(' + v + 'px)' : ''; };
   const down = e => { if (e.pointerType === 'mouse' && e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false, dx: 0 }; };
   const move = e => { const d = drag.current; if (!d || d.id !== e.pointerId) return; const dx = e.clientX - d.x, dy = e.clientY - d.y;
@@ -11223,7 +11230,7 @@ function WarmRow({ it, x, k, u }) {
     <button type="button" class="n wu-lbl" id=${'wun-' + x.id} aria-label=${'Warm-up ' + (k + 1) + (done ? ', logged' : '') + '. Actions'} onClick=${() => openSheet({ type: 'wuActs', it, x })}>W</button>
     <input id=${'wuw-' + x.id} type="text" inputmode="decimal" autocomplete="off" value=${x.w} placeholder=${x.gw || '–'} aria-label=${'Warm-up ' + (k + 1) + ' ' + u} onFocus=${selAll} onInput=${e => { x.w = e.target.value; touch(); }} onKeyDown=${enterBlur}/>
     <input id=${'wur-' + x.id} type="text" inputmode="numeric" autocomplete="off" value=${x.r} placeholder=${x.gr || '–'} aria-label=${'Warm-up ' + (k + 1) + ' reps'} onFocus=${selAll} onInput=${e => { x.r = e.target.value; x.done = Math.round(num(x.r)) >= 1; touch(); }} onChange=${() => S.rerender()} onKeyDown=${enterBlur}/>
-    <div class="last-note"></div></div>`;
+    <div class="last-note">${noteCell}</div></div>`;
 }
 function WarmRows({ it }) {
   const rows = it.wu || []; if (!rows.length) return null; const u = it.u || U();
@@ -11238,7 +11245,7 @@ function WuActsSheet({ it, x }) {
       <button class="btn wide" onClick=${closeSheet}>Cancel</button></div><//>`;
 }
 /* For history: "Warm-up 95 × 10, 135 × 5" */
-const wuText = (wu, u) => (wu || []).map(x => fmt(x.w) + ' × ' + x.r).join(', ') + (u ? ' ' + u : '');
+const wuText = (wu, u) => (wu || []).map(x => fmt(x.w) + ' × ' + x.r + (x.n ? ' (' + x.n + ')' : '')).join(', ') + (u ? ' ' + u : '');
 
 const exSideOn = ex => !!(S.meta.exSide || {})[ex];
 function toggleSide(ex) {

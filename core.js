@@ -399,7 +399,7 @@ function finishWorkout(opts = {}) {
     return;
   }
   const items = a.items.map(it => ({ ex: it.ex, ...((it.wu || []).some(wuDone) ? { wu: it.wu.filter(wuDone).map(x => ({ w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r || x.gr)), ...(x.n && x.n.trim() ? { n: x.n.trim() } : {}) })).filter(x => x.r >= 1) } : {}), ...(it.planned && it.planned !== it.ex ? { planned: it.planned } : {}), group: it.group || '', ss: !!it.ss, u: it.u || U(), target: it.target, note: (it.note || '').trim(),
-    sets: it.sets.filter(isDone).map(x => { const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.m) o.m = x.m; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
+    sets: it.sets.filter(isDone).map(x => { if ((x.drops || []).length) refreshDropGw(it, x); const o = { w: Math.max(0, num(x.w || x.gw)), r: Math.round(num(x.r)) }; if (x.m) o.m = x.m; if (x.n && x.n.trim()) o.n = x.n.trim(); if (x.pr && x.prInfo && x.prInfo.length) o.p = x.prInfo; if (num(x.t) > 0) o.t = num(x.t); if (num(x.d) > 0) o.d = num(x.d); if (x.sp && x.sp.length) o.sp = x.sp; if (x.st) o.st = x.st; const dr = (x.drops || []).filter(d => Math.round(num(d.r)) >= 1).map(d => ({ w: Math.max(0, num(d.w || d.gw)), r: Math.round(num(d.r)) })); if (dr.length) o.dr = dr; return rirSaveFields(it, x, o); }) })).filter(it => it.sets.length);
   if (!items.length) { commit(st => { st.active = null; st.rest = null; }, 'active', 300); return; }
   const now = Date.now(); const ended = opts.endedAt && opts.endedAt > a.startedAt ? opts.endedAt : now;
   const session = { id: a.id, routineId: a.routineId, routineName: a.routineName, dayId: a.dayId, name: a.name, startedAt: a.startedAt, endedAt: ended, updatedAt: now, items, prs: [] };
@@ -2307,8 +2307,14 @@ function addDrop(it, s) {
   s.drops = [...(s.drops || []), { id: uid('d'), w: '', r: '', gw, gr: prev.r || prev.gr || '' }]; touch(); S.rerender();
   setTimeout(() => { const e = document.getElementById('dw-' + s.drops[s.drops.length - 1].id); if (e) e.focus(); }, 60);
 }
+/* Dec 15 (Newt): a drop's suggested weight follows the set above it (about 20% lighter each drop), so it stays right after
+   a swap, a machine change or a new weight on the set. A weight you type into a drop is kept. */
+function refreshDropGw(it, s) {
+  const u = it.u || U(); const step = u === 'kg' ? 2.5 : 5; let w0 = num(s.w || s.gw);
+  for (const d of s.drops || []) { if (!String(d.w || '').trim()) d.gw = w0 > 0 ? String(Math.max(0, Math.round(w0 * 0.8 / step) * step)) : ''; w0 = num(d.w || d.gw); }
+}
 function DropRows({ it, s, j, kind }) {
-  if (!(s.drops || []).length) return null; const u = it.u || U();
+  if (!(s.drops || []).length) return null; const u = it.u || U(); refreshDropGw(it, s);
   return html`<div class="drops" role="group" aria-label=${'Set ' + (j + 1) + ' drops'}>${s.drops.map((d, k) => html`<div key=${d.id} class=${'drop-row' + (Math.round(num(d.r)) >= 1 ? ' done' : '')}>
     <span class="drop-lbl" aria-hidden="true">↓</span>
     <input id=${'dw-' + d.id} type="text" inputmode="decimal" autocomplete="off" value=${d.w} placeholder=${d.gw || '–'} aria-label=${'Set ' + (j + 1) + ' drop ' + (k + 1) + ' ' + (kind === 'assisted' ? 'assist ' : '') + u}

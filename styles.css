@@ -980,6 +980,8 @@ body:has(.rest-pills) main{padding-bottom:calc(var(--tabs-h, 66px) + 150px)}
 
 /* Dec 5 (Newt): lighter-than-last-time badge on a set's weight */
 .w-cell{position:relative;display:block;min-width:0}
-.w-dn{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;z-index:2;padding:0}
-.w-dn::before{content:'';position:absolute;inset:-10px}
-.w-dn svg{width:12px;height:12px}
+/* Dec 15: inside the box's corner — the swipe row clips anything outside it */
+.w-dn{position:absolute;top:4px;right:4px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;z-index:2;padding:0}
+.w-dn::before{content:'';position:absolute;inset:-8px}
+.w-dn svg{width:11px;height:11px}
+.w-cell:has(.w-dn) input{padding-right:16px}

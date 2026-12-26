@@ -25,6 +25,7 @@ const ICONS = {
   copy: ic(() => html`<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>`),
   plate: ic(() => html`<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.2"/>`),
   note: ic(() => html`<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>`),
+  calc: ic(() => html`<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.7 12h.01M12 12h.01M15.3 12h.01M8.7 16.5h.01M12 16.5h.01M15.3 16.5h.01"/>`),
   timer: ic(() => html`<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/>`),
   camera: ic(() => html`<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>`),
   meals: ic(() => html`<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M8 8c0-1.4 1-1.8 1-3.2M12 8c0-1.4 1-1.8 1-3.2M16 8c0-1.4 1-1.8 1-3.2"/>`),
@@ -582,7 +583,7 @@ function LiftSlot({ it, nextSS }) {
   const wLabel = kind === 'assisted' ? 'Assist ' + u : kind === 'bodyweight' ? '+' + u : u;
   const cur = it.sets.find(x => !isDone(x)) || it.sets[it.sets.length - 1];
   const curW = cur ? num(cur.w || cur.gw) : 0;
-  const pl = kind === 'barbell' && curW > 0 && !exSideOn(it.ex) ? plates(curW, u) : null;
+  const pl = usesBar(it.ex) && curW > 0 && !exSideOn(it.ex) ? plates(curW, u, it.ex) : null;
   const allDone = it.sets.length && it.sets.every(isDone);
   const exR = S.meta.exRest[it.ex];
   const inc = u === U() ? +S.meta.settings.inc : (u === 'kg' ? 2.5 : 5);
@@ -603,7 +604,7 @@ function LiftSlot({ it, nextSS }) {
     <div class="slot-foot">
       <button class="btn text" onClick=${() => { const l = it.sets[it.sets.length - 1]; it.sets.push({ id: uid('t'), w: '', r: '', n: '', gw: l ? (l.w || l.gw || '') : '', gr: l ? (l.r || l.gr || '') : '' }); touch(); }}>+ Set</button>
       ${isMeasured(kind) ? null : html`<button class="btn text" id=${'wu-add-' + it.id} onClick=${() => { const ws = (it.wu || []).length ? [] : warmupSets(it); if (ws.length) addSuggestedWarmups(it); else addWarmup(it, '', ''); }}>+ Warm-up</button>`}
-      ${pl ? html`<span class="plates">${pl}</span>` : null}
+      ${pl ? html`<button class="btn text plates" id=${'pl-' + it.id} aria-label=${pl + '. Open the plate calculator'} onClick=${() => openSheet({ type: 'plates', itId: it.id })}>${pl}</button>` : null}
     </div></section>`;
 }
 function RestBar() {
@@ -1676,7 +1677,7 @@ function restoreInto(st, d) {
   } else {
     for (const [k, e] of Object.entries(m.exercises || {})) if (!st.meta.exercises[k]) st.meta.exercises[k] = e;  /* never overwrite an exercise renamed here */
     for (const [k, r] of Object.entries(m.routines || {})) if (!st.meta.routines[k]) st.meta.routines[k] = r;
-    for (const f of ['exUnit', 'exRest', 'exCat', 'dayMarks', 'challenges', 'exJump', 'liftGoals', 'monthNotes', 'exSide', 'machines']) { st.meta[f] = st.meta[f] || {}; for (const [k, v] of Object.entries(m[f] || {})) if (!(k in st.meta[f])) st.meta[f][k] = v; }
+    for (const f of ['exUnit', 'exRest', 'exCat', 'dayMarks', 'challenges', 'exJump', 'liftGoals', 'monthNotes', 'exSide', 'exBar', 'machines']) { st.meta[f] = st.meta[f] || {}; for (const [k, v] of Object.entries(m[f] || {})) if (!(k in st.meta[f])) st.meta[f][k] = v; }
     const mIds = new Set((st.meta.meas || []).map(x => x.id)); st.meta.meas = (st.meta.meas || []).concat((m.meas || []).filter(x => x && !mIds.has(x.id)));
     const bwDays = new Set((st.meta.bw || []).map(x => x.d)); st.meta.bw = (st.meta.bw || []).concat((m.bw || []).filter(x => x && !bwDays.has(x.d)));
     if (d.meta.meals) { const a = st.meta.meals = normMeals(st.meta.meals), b = normMeals(d.meta.meals); for (const [k, r] of Object.entries(b.recipes)) if (!a.recipes[k]) a.recipes[k] = r; if (!a.plan.items.length && b.plan.items.length) { a.plan = b.plan; a.days = { ...b.days, ...a.days }; if (!a.gen && b.gen) a.gen = b.gen; if (!a.rules && b.rules) a.rules = b.rules; a.plan.items = deriveItems(a); }
@@ -1962,6 +1963,7 @@ function SlotSheet({ it }) {
     <button class="opt" onClick=${() => openSheet({ type: 'group', current: it.group, dayName: a.name, extra: alsoBox, onPick: g => { it.group = g; applyRange(it.target, g); refill(it); closeSheet(); touch(); } })}>${I.layers}<div><div>Rep range: ${it.group ? (RANGE_NAME[it.group] || it.group) : 'none'}</div><div class="d">Each range keeps its own history</div></div></button>
     <button class="opt" onClick=${() => openSheet({ type: 'exRest', ex: it.ex })}>${I.timer}<div><div>Rest timer: ${exR != null ? (exR ? clock(exR) : 'off') : 'default'}</div><div class="d">A rest time just for this exercise</div></div></button>
     ${['bodyweight'].includes(exKind(it.ex)) || isMeasured(exKind(it.ex)) ? null : html`<button class="opt" id="opt-jump" onClick=${() => openSheet({ type: 'exJump', ex: it.ex, u0: u })}>${I.up}<div><div>Weight jump: +${fmt(jumpFor(it.ex, u))} ${u}${(S.meta.exJump || {})[it.ex] ? '' : ' (default)'}</div><div class="d">How much to add when every set hits the top of the range</div></div></button>`}
+    ${usesBar(it.ex) || exKind(it.ex) === 'machine' || exKind(it.ex) === 'other' ? html`<button class="opt" id="opt-plates" onClick=${() => openSheet({ type: 'plates', itId: it.id })}>${I.calc}<div><div>Plate calculator</div><div class="d">What goes on each side, with the bar taken off</div></div></button>` : null}
     ${isMeasured(exKind(it.ex)) ? null : html`<button class="opt" id="opt-machines" onClick=${() => openSheet({ type: 'machines', ex: it.ex, itId: it.id })}>${I.edit}<div><div>Machines${machinesOf(it.ex).length ? ': ' + machinesOf(it.ex).join(', ') : ''}</div><div class="d">Different weights on different machines? Name them and switch mid-lift.</div></div></button>`}
     <button class="opt" onClick=${() => { toggleUnit(it); closeSheet(); }}>${I.swap}<div><div>Weigh in ${u === 'kg' ? 'lb' : 'kg'}</div><div class="d">Now ${u}. Remembered for this exercise.</div></div></button>
     ${idx > 0 ? html`<button class="opt" onClick=${() => { it.ss = !it.ss; closeSheet(); touch(); }}>${I.link}<div>${it.ss ? 'Remove superset' : 'Superset with exercise above'}</div></button>` : null}
@@ -2186,6 +2188,7 @@ function SheetHost({ sheet }) {
     case 'measure': return html`<${MeasureSheet}/>`;
     case 'bodyScan': return html`<${BodyScanSheet}/>`;
     case 'bodyGoal': return html`<${BodyGoalSheet}/>`;
+    case 'plates': return html`<${PlateSheet} ...${sheet}/>`;
     case 'quickLog': return html`<${QuickLogSheet}/>`;
     case 'planName': return html`<${PlanNameSheet} ...${sheet}/>`;
     case 'dayEdit': return html`<${DayEditSheet} rid=${sheet.rid} did=${sheet.did}/>`;
@@ -2230,6 +2233,7 @@ function SheetHost({ sheet }) {
 /*@include cooking.js*/
 /*@include bodygoal.js*/
 /*@include quicklog.js*/
+/*@include plates.js*/
 /*@include stars.js*/
 /*@include intensity.js*/
 /*@include myplan.js*/
@@ -2383,6 +2387,7 @@ function App() {
     ${showFight ? html`<${FightMini}/>` : null}
     <main class=${showMini || showFight ? 'with-mini' : ''} style=${S.rest ? { paddingBottom: 'calc(var(--tabs-h,calc(66px + env(safe-area-inset-bottom,0px))) + var(--rest-h,70px) + 84px)' } : null}>${!view && (tab === 'stats' || tab === 'profile') ? html`<div class="topsw"><h1 class="page-title">${tab === 'stats' ? 'Progress' : 'Settings'}</h1></div><${Intro} id=${'intro-' + tab}>${tab === 'stats' ? 'Your history, numbers and photos.' : 'Backups, settings and help.'}<//>` : null}${body}<${HelpFoot}/></main>
     <${QuickFab} tab=${tab} view=${view}/>
+    <${PlateFab} tab=${tab} view=${view}/>
     <${Toast}/>
     <${Announcer}/>
     ${S.rest ? html`<${RestBar}/>` : null}

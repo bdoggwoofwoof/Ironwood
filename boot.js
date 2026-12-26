@@ -487,7 +487,7 @@ function migrateExIds(st) {
   for (const s of Object.values(st.sessions || {})) (s.items || []).forEach(fix);
   if (st.active) (st.active.items || []).forEach(fix);
   for (const r of Object.values(st.meta.routines || {})) for (const d of r.days || []) (d.items || []).forEach(fix);
-  for (const f of ['exUnit', 'exRest', 'exCat', 'exJump', 'exSide']) { const o = st.meta[f] || {}; for (const [a, b] of Object.entries(EX_RENAMED)) if (a in o) { if (!(b in o)) o[b] = o[a]; delete o[a]; } }
+  for (const f of ['exUnit', 'exRest', 'exCat', 'exJump', 'exSide', 'exBar']) { const o = st.meta[f] || {}; for (const [a, b] of Object.entries(EX_RENAMED)) if (a in o) { if (!(b in o)) o[b] = o[a]; delete o[a]; } }
   /* Nov 17: merged duplicates also carry their machines, stars and goals */
   const mc = st.meta.machines || {}; for (const [a, b] of Object.entries(EX_RENAMED)) if (a in mc) { mc[b] = [...new Set([...(mc[b] || []), ...(mc[a] || [])])]; delete mc[a]; }
   const se = (st.meta.settings || {}).starEx || {}; for (const [a, b] of Object.entries(EX_RENAMED)) if (a in se) { se[b] = se[a]; delete se[a]; }
@@ -699,15 +699,6 @@ function project(points, now = Date.now()) {
 function seriesFor(exId, group, metric) {
   const kind = exKind(exId);
   return entries(exId, group).map(e => ({ t: e.t, v: metricVal(entryStats(e.sets, kind), metric), sets: e.sets })).filter(p => p.v > 0);
-}
-function plates(total, unit) {
-  const st = S.meta.settings; const u = unit || st.unit;
-  const bar = u === st.unit ? +st.bar || 0 : (u === 'kg' ? 20 : 45);
-  let side = (total - bar) / 2; if (side < -1e-9) return null;
-  if (side < 1e-9) return 'Empty bar';
-  const fn = typeof fineFor === 'function' ? fineFor(u) : 5; const P = u === 'kg' ? [25, 20, 15, 10, 5, 2.5, 1.25].concat(fn <= 1 ? [0.5] : [], fn <= 0.5 ? [0.25] : []) : [45, 35, 25, 10, 5, 2.5].concat(fn <= 2.5 ? [1.25] : [], fn <= 1 ? [0.5] : []);
-  const out = []; for (const p of P) while (side >= p - 1e-9) { out.push(p); side -= p; }
-  return 'Per side: ' + out.map(x => x < 2 ? String(x) : fmt(x)).join(' · ') + (side > 0.01 ? ' (+' + fmt(side) + ')' : '');
 }
 
 /* ============ Challenges ============ */
